@@ -900,7 +900,7 @@ pub(crate) async fn get_featured(
         ("filename" = String, Path, description = "`<sha1>.jar`")
     ),
     responses(
-        (status = 200, description = "The cached jar bytes"),
+        (status = 200, description = "The cached jar bytes; immutable-cacheable"),
         (status = 304, description = "The caller already holds these bytes"),
         (status = 404, description = "Not cached, or taken down")
     )
@@ -922,7 +922,20 @@ pub(crate) async fn get_cache_jar(
     if tokio::fs::metadata(&path).await.is_err() {
         return Err(ApiError::NotFound);
     }
-    serve_file(&method, &headers, &path, "application/java-archive").await
+    let mut resp = serve_file(&method, &headers, &path, "application/java-archive").await?;
+    // The address is the content's own hash, so a copy never goes stale. A month
+    // and not longer, because a kept copy outlives a takedown. A refused range or
+    // precondition says nothing about the bytes and is not to be kept.
+    if matches!(
+        resp.status(),
+        StatusCode::OK | StatusCode::PARTIAL_CONTENT | StatusCode::NOT_MODIFIED
+    ) {
+        resp.headers_mut().insert(
+            header::CACHE_CONTROL,
+            header::HeaderValue::from_static("public, max-age=2592000, immutable"),
+        );
+    }
+    Ok(resp)
 }
 
 // A cached mod's own embedded icon (mcmod.info logoFile / pack.png / fabric icon),

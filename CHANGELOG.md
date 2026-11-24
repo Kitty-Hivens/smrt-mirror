@@ -8,6 +8,11 @@ version section when a release is tagged.
 
 ### Fixed
 
+- A cache jar is immutable, and only the sample nginx config said so to clients,
+  so a mirror behind any other proxy, or behind an nginx set up without that
+  block, sent no `Cache-Control` at all. The mirror sends it itself, for a month,
+  and the sample config no longer does. A deployment that copied the block sends
+  the header twice with the same value until it is removed.
 - A client holding a file's `ETag` got the whole file again: `If-None-Match`
   and `If-Match` never reached the code that answers them. A pack's pictures and
   files and the cache jars now answer `304` to a tag that still holds, and a
