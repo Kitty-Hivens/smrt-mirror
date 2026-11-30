@@ -9,53 +9,53 @@ importers:
   .:
     dependencies:
       '@dagrejs/dagre':
-        specifier: ^3.1.3
-        version: 3.1.3
+        specifier: ^3.1.4
+        version: 3.1.4
       '@tanstack/svelte-table':
         specifier: 9.3.2
-        version: 9.3.2(svelte@5.57.3)
+        version: 9.3.2(svelte@5.59.2)
       '@xyflow/svelte':
         specifier: ^1.7.1
-        version: 1.7.1(svelte@5.57.3)
+        version: 1.7.1(svelte@5.59.2)
       bits-ui:
-        specifier: ^2.21.0
-        version: 2.21.0(@internationalized/date@3.12.2)(svelte@5.57.3)
+        specifier: ^2.22.0
+        version: 2.22.0(@internationalized/date@3.12.2)(svelte@5.59.2)
       yjs:
         specifier: ^13.6.33
         version: 13.6.33
     devDependencies:
       '@sveltejs/vite-plugin-svelte':
         specifier: ^6.2.4
-        version: 6.2.4(svelte@5.57.3)(vite@6.4.3(@types/node@26.6.6))
+        version: 6.2.4(svelte@5.59.2)(vite@6.4.3(@types/node@26.6.11))
       '@tsconfig/svelte':
         specifier: ^5.0.9
         version: 5.0.9
       '@types/node':
-        specifier: ^26.6.6
-        version: 26.6.6
+        specifier: ^26.6.11
+        version: 26.6.11
       puppeteer-core:
-        specifier: ^25.17.0
-        version: 25.17.0
+        specifier: ^25.19.0
+        version: 25.19.0
       svelte:
-        specifier: ^5.57.3
-        version: 5.57.3
+        specifier: ^5.59.2
+        version: 5.59.2
       svelte-check:
         specifier: ^4.7.8
-        version: 4.7.8(picomatch@4.0.5)(svelte@5.57.3)(typescript@5.9.3)
+        version: 4.7.8(picomatch@4.0.5)(svelte@5.59.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.7.3
         version: 5.9.3
       vite:
         specifier: ^6.0.11
-        version: 6.4.3(@types/node@26.6.6)
+        version: 6.4.3(@types/node@26.6.11)
 
 packages:
 
-  '@dagrejs/dagre@3.1.3':
-    resolution: {integrity: sha512-X4aUTwOReZvthaZWOVHqlJ52/ZdhZFEM4+Lh/uR4XooUSLE6p71bcy7MPGzYnNUcNh+nj+i/qJQpCMIdQnSmrg==}
+  '@dagrejs/dagre@3.1.4':
+    resolution: {integrity: sha512-tW3fsvXxSteGpBHgT/hqPxBxTibPw409mH97S6LzXe+ddak2/RtPtYkYPo5gfvzBtnjxrZnoh8ft62zA3LDAZQ==}
 
-  '@dagrejs/graphlib@4.0.6':
-    resolution: {integrity: sha512-Hjv7hbfmSBMP4nVXMFt4gusqWWHghQF0qNT4V5KHo4Jatvd+2L5VHKFnnIjXVuDnaHIRz7ZuHSnlf0RuZkOwWA==}
+  '@dagrejs/graphlib@4.0.8':
+    resolution: {integrity: sha512-B3G85dH8UebW+r2leKKmYp+YwzJnjCqT1eqDq04BtAbRa5ULgCQuVfsqEQsw+s4dvC01QEw9PE2QX1g7KWDATQ==}
 
   '@esbuild/aix-ppc64@0.25.12':
     resolution: {integrity: sha512-Hhmwd6CInZ3dwpuGTF8fJG6yoWmsToE+vYgD4nytZVxcu1ulHpUQRAB1UJ8+N1Am3Mz4+xOByoQoSZf4D+CpkA==}
@@ -244,8 +244,8 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
-  '@puppeteer/browsers@3.2.7':
-    resolution: {integrity: sha512-B3C/v8OEEaJYcN1IzzgbPmt+GbFANr4Mf/NrqNuGk/dIchrv6quNqxgT+A6qE0Ge0MN95NjKUddcR1JMpYRMWA==}
+  '@puppeteer/browsers@3.3.0':
+    resolution: {integrity: sha512-ZiOVHQ5KmsinwZJMwRc/a3xsGHbi9dRuAyf2gq4i9J5vRaI4r7SSIaJUniF1JVClG+qNoVdtBBWfL08N9Oib6g==}
     engines: {node: '>=22.12.0'}
     hasBin: true
     peerDependencies:
@@ -469,8 +469,8 @@ packages:
   '@types/estree@1.0.9':
     resolution: {integrity: sha512-GhdPgy1el4/ImP05X05Uw4cw2/M93BCUmnEvWZNStlCzEKME4Fkk+YpoA5OiHNQmoS7Cafb8Xa3Pya8m1Qrzeg==}
 
-  '@types/node@26.6.6':
-    resolution: {integrity: sha512-MzQj+8Kx3XI40OmUAE6Qoh58ZMNstNNMwn2nfd3qWsfe7nDNSqJNzes4njhz6AHwrSHOffSLwXU6yb474Q4aog==}
+  '@types/node@26.6.11':
+    resolution: {integrity: sha512-uUyQ2XLEz+EXh34lmS3GhKrkqn/8FU7KUiKRpk347At2bmnMVWss45yz8b4FG/tUtmV1tV/+TVkITItPROyeeQ==}
 
   '@xyflow/svelte@1.7.1':
     resolution: {integrity: sha512-dKyAJ8Thwu/zqjOtRDoGN1j1LGtK94B7vWQ7OgIiyQ06OscRXuSBJeH2xbVS5Sv52rq1uHBMUmkGDZH5mTlVOA==}
@@ -501,8 +501,8 @@ packages:
     resolution: {integrity: sha512-qIj0G9wZbMGNLjLmg1PT6v2mE9AH2zlnADJD/2tC6E00hgmhUOfEB6greHPAfLRSufHqROIUTkw6E+M3lH0PTQ==}
     engines: {node: '>= 0.4'}
 
-  bits-ui@2.21.0:
-    resolution: {integrity: sha512-kfJonux4r+XOnqGCBQaqFfhRUvDbuZQgyjXADfk0/QJGc8LlQchkrGc6rCd+ldo1EixCJEXlM7znKVIUtuf7OQ==}
+  bits-ui@2.22.0:
+    resolution: {integrity: sha512-NTQJBYKGdqd8QrnwZcOcGs90Ybt1aFe3xF+rrq7RXNAJPo01VCfTZctKQ27RVloDyb/pQhw4CvnEoce1JFZ8Mg==}
     engines: {node: '>=20'}
     peerDependencies:
       '@internationalized/date': ^3.8.1
@@ -572,11 +572,12 @@ packages:
     resolution: {integrity: sha512-0je+qPKHEMohvfRTCEo3CrPG6cAzAYgmzKyxRiYSSDkS6eGJdyVJm7WaYA5ECaAD9wLB2T4EEeymA5aFVcYXCA==}
     engines: {node: '>=6'}
 
-  devalue@5.9.2:
-    resolution: {integrity: sha512-po4PAY5c53tw5XMocSnf8A/5OHhbbUftpr93aEN6BBoAdntUmK7vu7wOATqvt7cXO7m1Cl4gMVn6p7n6n4mj0w==}
+  devalue@6.0.4:
+    resolution: {integrity: sha512-8L3d5HaKt6/wnWKRtwmJu7qrLM6YiGb6mxktIFfgjQzQzIAR5vAZdHioZv/252Pp4SN/xu47oxe7RlwoZzWTTA==}
+    engines: {node: '>=18'}
 
-  devtools-protocol@0.0.1717327:
-    resolution: {integrity: sha512-3RDLDzyvv8XAYf1L+TL1og0EEk0eOW1Jn0yi88uG6Bj8fUKO1ZKfgNtwbJkqf5SWdPDS4VGEPxwdUWz78V6Xcg==}
+  devtools-protocol@0.0.1724436:
+    resolution: {integrity: sha512-GcO1782pvzpmY4pQO1zjr8WZ95Wv8GodOs0v5J9QWwLGulTzfYIYECEd9iUsnqJmcehu+VMKxZquvjY8T2jhAA==}
 
   emoji-regex@10.6.0:
     resolution: {integrity: sha512-toUI84YS5YmxW219erniWD0CIVOo46xGKColeNQRgOzDorgBi1v4D71/OFzgD9GO2UGKIv1C3Sp8DAn0+j5w7A==}
@@ -593,8 +594,8 @@ packages:
   esm-env@1.2.2:
     resolution: {integrity: sha512-Epxrv+Nr/CaL4ZcFGPJIYLWFom+YeV1DqMLHJoEd9SYRxNbaFruBwfEX/kkHUJf55j2+TUbmDcmuilbP1TmXHA==}
 
-  esrap@2.3.6:
-    resolution: {integrity: sha512-yc0OC12UjPqLoc+fe+v5GNs4TOjAigUw3sTikfC+xeBPGUw7gDRz3DtYaqEhxyMVJojcSWJw7jT0QWR+CbuE/A==}
+  esrap@2.4.2:
+    resolution: {integrity: sha512-WpVZsWnSheHBy+fGrO/0duwnbe6ODZH1QyBbjupreSCJGojaBWRncrq+HVeIJ8eHQjEwSJg9hC4yPJyNVOrpqg==}
     peerDependencies:
       '@typescript-eslint/types': ^8.2.0
     peerDependenciesMeta:
@@ -678,8 +679,8 @@ packages:
     resolution: {integrity: sha512-g50586zr4bZmwFiTlflMu8E0bDTb5I5gertgwAKmsdUlTQIhZtunzUlD1WSzwcVWPoAVpsrA6vlfCD7oXvRwgg==}
     engines: {node: ^10 || ^12 || >=14}
 
-  puppeteer-core@25.17.0:
-    resolution: {integrity: sha512-YAgBitkd+K9gxRt+wzBAFTTkGjkC8aC2o4OxofsU8JUy2nnK/RflTCJ9bRCvCMNbq9TPhqFk4Phz98otN9FrGg==}
+  puppeteer-core@25.19.0:
+    resolution: {integrity: sha512-F4pw8kpSczJS3TCHBw7/qskDxv4cMj09oOv7BwhHGYOerxLF1Sk2t4tpWlLvy6Vx/mM6TuqkDj4j0j3PRN1FiA==}
     engines: {node: '>=22.12.0'}
 
   readdirp@4.1.2:
@@ -737,8 +738,8 @@ packages:
     peerDependencies:
       svelte: ^5.30.2
 
-  svelte@5.57.3:
-    resolution: {integrity: sha512-5mAftM3SoDV9X0zdF386F9p2pv8iKOwi/KfBS1XnBAkVCKFzVOLHUoa8iGWAt4buoicLmyWVRpuuD5wplXOQsg==}
+  svelte@5.59.2:
+    resolution: {integrity: sha512-XsSgJYzoRJ1GfD5IOJorwRy77eIEv8I1p+3wDQGkDIEbVd8BFXCy4PTQ8diPtuazRRHq6IWidBg2m3rDrqNtcA==}
     engines: {node: '>=18'}
 
   tabbable@6.5.1:
@@ -853,11 +854,11 @@ packages:
 
 snapshots:
 
-  '@dagrejs/dagre@3.1.3':
+  '@dagrejs/dagre@3.1.4':
     dependencies:
-      '@dagrejs/graphlib': 4.0.6
+      '@dagrejs/graphlib': 4.0.8
 
-  '@dagrejs/graphlib@4.0.6': {}
+  '@dagrejs/graphlib@4.0.8': {}
 
   '@esbuild/aix-ppc64@0.25.12':
     optional: true
@@ -973,7 +974,7 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@puppeteer/browsers@3.2.7':
+  '@puppeteer/browsers@3.3.0':
     dependencies:
       modern-tar: 0.8.6
       yargs: 18.1.0
@@ -1053,9 +1054,9 @@ snapshots:
   '@rollup/rollup-win32-x64-msvc@4.62.2':
     optional: true
 
-  '@svelte-put/shortcut@4.2.0(svelte@5.57.3)':
+  '@svelte-put/shortcut@4.2.0(svelte@5.59.2)':
     dependencies:
-      svelte: 5.57.3
+      svelte: 5.59.2
 
   '@sveltejs/acorn-typescript@1.0.13(acorn@8.18.0)':
     dependencies:
@@ -1063,22 +1064,22 @@ snapshots:
 
   '@sveltejs/load-config@0.2.3': {}
 
-  '@sveltejs/vite-plugin-svelte-inspector@5.0.2(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.57.3)(vite@6.4.3(@types/node@26.6.6)))(svelte@5.57.3)(vite@6.4.3(@types/node@26.6.6))':
+  '@sveltejs/vite-plugin-svelte-inspector@5.0.2(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.59.2)(vite@6.4.3(@types/node@26.6.11)))(svelte@5.59.2)(vite@6.4.3(@types/node@26.6.11))':
     dependencies:
-      '@sveltejs/vite-plugin-svelte': 6.2.4(svelte@5.57.3)(vite@6.4.3(@types/node@26.6.6))
+      '@sveltejs/vite-plugin-svelte': 6.2.4(svelte@5.59.2)(vite@6.4.3(@types/node@26.6.11))
       obug: 2.1.4
-      svelte: 5.57.3
-      vite: 6.4.3(@types/node@26.6.6)
+      svelte: 5.59.2
+      vite: 6.4.3(@types/node@26.6.11)
 
-  '@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.57.3)(vite@6.4.3(@types/node@26.6.6))':
+  '@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.59.2)(vite@6.4.3(@types/node@26.6.11))':
     dependencies:
-      '@sveltejs/vite-plugin-svelte-inspector': 5.0.2(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.57.3)(vite@6.4.3(@types/node@26.6.6)))(svelte@5.57.3)(vite@6.4.3(@types/node@26.6.6))
+      '@sveltejs/vite-plugin-svelte-inspector': 5.0.2(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.59.2)(vite@6.4.3(@types/node@26.6.11)))(svelte@5.59.2)(vite@6.4.3(@types/node@26.6.11))
       deepmerge: 4.3.1
       magic-string: 0.30.21
       obug: 2.1.4
-      svelte: 5.57.3
-      vite: 6.4.3(@types/node@26.6.6)
-      vitefu: 1.1.3(vite@6.4.3(@types/node@26.6.6))
+      svelte: 5.59.2
+      vite: 6.4.3(@types/node@26.6.11)
+      vitefu: 1.1.3(vite@6.4.3(@types/node@26.6.11))
 
   '@swc/helpers@0.5.23':
     dependencies:
@@ -1086,16 +1087,16 @@ snapshots:
 
   '@tanstack/store@0.11.2': {}
 
-  '@tanstack/svelte-store@0.12.3(svelte@5.57.3)':
+  '@tanstack/svelte-store@0.12.3(svelte@5.59.2)':
     dependencies:
       '@tanstack/store': 0.11.2
-      svelte: 5.57.3
+      svelte: 5.59.2
 
-  '@tanstack/svelte-table@9.3.2(svelte@5.57.3)':
+  '@tanstack/svelte-table@9.3.2(svelte@5.59.2)':
     dependencies:
-      '@tanstack/svelte-store': 0.12.3(svelte@5.57.3)
+      '@tanstack/svelte-store': 0.12.3(svelte@5.59.2)
       '@tanstack/table-core': 9.3.1
-      svelte: 5.57.3
+      svelte: 5.59.2
 
   '@tanstack/table-core@9.3.1':
     dependencies:
@@ -1126,15 +1127,15 @@ snapshots:
 
   '@types/estree@1.0.9': {}
 
-  '@types/node@26.6.6':
+  '@types/node@26.6.11':
     dependencies:
       undici-types: 8.9.0
 
-  '@xyflow/svelte@1.7.1(svelte@5.57.3)':
+  '@xyflow/svelte@1.7.1(svelte@5.59.2)':
     dependencies:
-      '@svelte-put/shortcut': 4.2.0(svelte@5.57.3)
+      '@svelte-put/shortcut': 4.2.0(svelte@5.59.2)
       '@xyflow/system': 0.0.84
-      svelte: 5.57.3
+      svelte: 5.59.2
 
   '@xyflow/system@0.0.84':
     dependencies:
@@ -1158,15 +1159,15 @@ snapshots:
 
   axobject-query@4.1.0: {}
 
-  bits-ui@2.21.0(@internationalized/date@3.12.2)(svelte@5.57.3):
+  bits-ui@2.22.0(@internationalized/date@3.12.2)(svelte@5.59.2):
     dependencies:
       '@floating-ui/core': 1.8.0
       '@floating-ui/dom': 1.8.0
       '@internationalized/date': 3.12.2
       esm-env: 1.2.2
-      runed: 0.35.1(svelte@5.57.3)
-      svelte: 5.57.3
-      svelte-toolbelt: 0.10.7(svelte@5.57.3)
+      runed: 0.35.1(svelte@5.59.2)
+      svelte: 5.59.2
+      svelte-toolbelt: 0.10.7(svelte@5.59.2)
       tabbable: 6.5.1
     transitivePeerDependencies:
       - '@sveltejs/kit'
@@ -1175,9 +1176,9 @@ snapshots:
     dependencies:
       readdirp: 4.1.2
 
-  chromium-bidi@157.0.8090-0(devtools-protocol@0.0.1717327):
+  chromium-bidi@157.0.8090-0(devtools-protocol@0.0.1724436):
     dependencies:
-      devtools-protocol: 0.0.1717327
+      devtools-protocol: 0.0.1724436
       mitt: 3.0.1
       zod: 4.6.5
 
@@ -1229,9 +1230,9 @@ snapshots:
 
   dequal@2.0.3: {}
 
-  devalue@5.9.2: {}
+  devalue@6.0.4: {}
 
-  devtools-protocol@0.0.1717327: {}
+  devtools-protocol@0.0.1724436: {}
 
   emoji-regex@10.6.0: {}
 
@@ -1268,7 +1269,7 @@ snapshots:
 
   esm-env@1.2.2: {}
 
-  esrap@2.3.6:
+  esrap@2.4.2:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
 
@@ -1323,11 +1324,11 @@ snapshots:
       picocolors: 1.1.1
       source-map-js: 1.2.1
 
-  puppeteer-core@25.17.0:
+  puppeteer-core@25.19.0:
     dependencies:
-      '@puppeteer/browsers': 3.2.7
-      chromium-bidi: 157.0.8090-0(devtools-protocol@0.0.1717327)
-      devtools-protocol: 0.0.1717327
+      '@puppeteer/browsers': 3.3.0
+      chromium-bidi: 157.0.8090-0(devtools-protocol@0.0.1724436)
+      devtools-protocol: 0.0.1724436
       typed-query-selector: 2.12.3
       webdriver-bidi-protocol: 1.0.2
       ws: 8.23.0
@@ -1370,12 +1371,12 @@ snapshots:
       '@rollup/rollup-win32-x64-msvc': 4.62.2
       fsevents: 2.3.3
 
-  runed@0.35.1(svelte@5.57.3):
+  runed@0.35.1(svelte@5.59.2):
     dependencies:
       dequal: 2.0.3
       esm-env: 1.2.2
       lz-string: 1.5.0
-      svelte: 5.57.3
+      svelte: 5.59.2
 
   sade@1.8.1:
     dependencies:
@@ -1402,7 +1403,7 @@ snapshots:
     dependencies:
       inline-style-parser: 0.2.7
 
-  svelte-check@4.7.8(picomatch@4.0.5)(svelte@5.57.3)(typescript@5.9.3):
+  svelte-check@4.7.8(picomatch@4.0.5)(svelte@5.59.2)(typescript@5.9.3):
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@sveltejs/load-config': 0.2.3
@@ -1410,21 +1411,21 @@ snapshots:
       fdir: 6.5.0(picomatch@4.0.5)
       picocolors: 1.1.1
       sade: 1.8.1
-      svelte: 5.57.3
+      svelte: 5.59.2
       typescript: 5.9.3
     transitivePeerDependencies:
       - picomatch
 
-  svelte-toolbelt@0.10.7(svelte@5.57.3):
+  svelte-toolbelt@0.10.7(svelte@5.59.2):
     dependencies:
       clsx: 2.1.1
-      runed: 0.35.1(svelte@5.57.3)
+      runed: 0.35.1(svelte@5.59.2)
       style-to-object: 1.0.14
-      svelte: 5.57.3
+      svelte: 5.59.2
     transitivePeerDependencies:
       - '@sveltejs/kit'
 
-  svelte@5.57.3:
+  svelte@5.59.2:
     dependencies:
       '@jridgewell/remapping': 2.3.5
       '@jridgewell/sourcemap-codec': 1.6.0
@@ -1434,9 +1435,9 @@ snapshots:
       aria-query: 5.3.1
       axobject-query: 4.1.0
       clsx: 2.1.1
-      devalue: 5.9.2
+      devalue: 6.0.4
       esm-env: 1.2.2
-      esrap: 2.3.6
+      esrap: 2.4.2
       is-reference: 3.0.3
       locate-character: 3.0.0
       magic-string: 0.30.21
@@ -1459,7 +1460,7 @@ snapshots:
 
   undici-types@8.9.0: {}
 
-  vite@6.4.3(@types/node@26.6.6):
+  vite@6.4.3(@types/node@26.6.11):
     dependencies:
       esbuild: 0.25.12
       fdir: 6.5.0(picomatch@4.0.5)
@@ -1468,12 +1469,12 @@ snapshots:
       rollup: 4.62.2
       tinyglobby: 0.2.17
     optionalDependencies:
-      '@types/node': 26.6.6
+      '@types/node': 26.6.11
       fsevents: 2.3.3
 
-  vitefu@1.1.3(vite@6.4.3(@types/node@26.6.6)):
+  vitefu@1.1.3(vite@6.4.3(@types/node@26.6.11)):
     optionalDependencies:
-      vite: 6.4.3(@types/node@26.6.6)
+      vite: 6.4.3(@types/node@26.6.11)
 
   webdriver-bidi-protocol@1.0.2: {}
 
