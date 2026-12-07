@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { useStore } from '@xyflow/svelte';
+  import { useViewport } from '@xyflow/svelte';
   import { clock, useClock } from '../lib/anim.svelte';
   import { hover, drag } from '../lib/graphhover.svelte';
   import { tendrils } from '../lib/tendrils.svelte';
@@ -14,7 +14,7 @@
   // Sits at z-index 1: above the background (-1) and below the viewport (2), which
   // is where the nodes live. The edges' own SVG stays for hit-testing -- a static
   // straight line that never animates, so it costs nothing.
-  const store = useStore();
+  const viewport = useViewport();
   $effect(() => useClock());
 
   let canvas = $state<HTMLCanvasElement | null>(null);
@@ -81,7 +81,7 @@
     const el = canvas;
     const { w, h } = box;
     const t = clock.t;
-    const vp = store.viewport;
+    const vp = viewport.current;
     const hovered = hover.id;
     // while a node is dragged, freeze the wave: the tendrils still follow their
     // moving ends, but as flat lines, so no sine churns per vertex on top of the

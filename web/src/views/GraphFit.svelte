@@ -14,7 +14,7 @@
     token; // re-fit on every new layout
     // next frame, so the fresh nodes are measured before the camera is framed
     const raf = requestAnimationFrame(() => {
-      void fitView({ padding: 0.2, duration: 300 });
+      void fitView({ padding: '8%', duration: 300 });
     });
     return () => cancelAnimationFrame(raf);
   });

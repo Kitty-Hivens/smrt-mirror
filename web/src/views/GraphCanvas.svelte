@@ -18,7 +18,7 @@
     type Edge,
     type Connection,
   } from '@xyflow/svelte';
-  import '@xyflow/svelte/dist/style.css';
+  import '@xyflow/svelte/style.css';
   import dagre from '@dagrejs/dagre';
   import TendrilEdge from './TendrilEdge.svelte';
   import GraphFit from './GraphFit.svelte';
@@ -508,11 +508,14 @@
       <button class="sm" onclick={showEverything}>{t('graph.showAll')}</button>
     </div>
   {:else}
+    <!-- The library follows the desktop's colour scheme unless told otherwise.
+         The field is dressed in the panel's own tokens on top of its light set. -->
     <SvelteFlow
       bind:nodes
       bind:edges
       {edgeTypes}
       fitView
+      forceColorMode="light"
       nodesConnectable={canDebug}
       deleteKey={['Delete', 'Backspace']}
       {onnodeclick}
