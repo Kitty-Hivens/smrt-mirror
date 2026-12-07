@@ -716,11 +716,14 @@
 </div>
 
 <style>
+  /* Past its widest the page stands in the middle of the window, so a wide
+     screen gets two equal margins rather than one hole down the right. */
   .view {
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
     max-width: 1600px;
+    margin-inline: auto;
   }
   .back {
     align-self: flex-start;
