@@ -1653,6 +1653,67 @@ mod tests {
         assert_eq!(resp.status(), StatusCode::NOT_FOUND);
     }
 
+    // A jar is addressed by its own hash, so whoever holds it need not ask again.
+    // What is not the jar is not to be kept under its address: a takedown, or an
+    // answer that only says the request was refused.
+    #[tokio::test]
+    async fn a_jar_is_kept_and_a_refusal_is_not() {
+        use axum::body::Body;
+        use axum::http::{Request, StatusCode, header};
+        use tower::ServiceExt;
+        let dir = tempfile::tempdir().unwrap();
+        let state = test_state(dir.path());
+        let app = router(state.clone());
+        let sha1 = "ab".repeat(20);
+        let path = state.storage.cache_jar_path("ab", &sha1).unwrap();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, b"0123456789").unwrap();
+        let uri = format!("/v1/cache/ab/{sha1}.jar");
+        let ask = async |name: header::HeaderName, value: &str| {
+            let req = Request::builder().uri(&uri).header(name, value);
+            app.clone()
+                .oneshot(req.body(Body::empty()).unwrap())
+                .await
+                .unwrap()
+        };
+        let keep = "public, max-age=2592000, immutable";
+
+        let resp = read_holding(&app, &uri, None, None).await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(header_of(&resp, header::CACHE_CONTROL), keep);
+        let tag = header_of(&resp, header::ETAG);
+
+        let resp = read_holding(&app, &uri, None, Some(&tag)).await;
+        assert_eq!(resp.status(), StatusCode::NOT_MODIFIED);
+        assert_eq!(header_of(&resp, header::CACHE_CONTROL), keep);
+
+        let resp = ask(header::RANGE, "bytes=7-").await;
+        assert_eq!(resp.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(header_of(&resp, header::CACHE_CONTROL), keep);
+
+        for (name, value, status) in [
+            (
+                header::RANGE,
+                "bytes=50-60",
+                StatusCode::RANGE_NOT_SATISFIABLE,
+            ),
+            (
+                header::IF_MATCH,
+                "\"moved-on\"",
+                StatusCode::PRECONDITION_FAILED,
+            ),
+        ] {
+            let resp = ask(name, value).await;
+            assert_eq!(resp.status(), status);
+            assert!(resp.headers().get(header::CACHE_CONTROL).is_none());
+        }
+
+        std::fs::write(dir.path().join("removed.txt"), format!("{sha1}\n")).unwrap();
+        let resp = read_holding(&app, &uri, None, Some(&tag)).await;
+        assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+        assert!(resp.headers().get(header::CACHE_CONTROL).is_none());
+    }
+
     // These listings say when they were read, which is different every time and
     // is not a change in what they list.
     #[tokio::test]

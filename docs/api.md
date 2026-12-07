@@ -125,8 +125,9 @@ For each `mods[]` / `assets[]` entry, dispatch on `source.type`:
   installable one). Verify the downloaded bytes against the manifest's
   `sha1`; the manifest, not Modrinth, is the contract.
 - **`smrt_cache`**: `source.url` points at
-  `/v1/cache/{xx}/{sha1}.jar` on the mirror. Content-addressed and immutable;
-  cache aggressively, dedup across packs by sha1.
+  `/v1/cache/{xx}/{sha1}.jar` on the mirror. Content-addressed and immutable,
+  and served with a `Cache-Control` that says so for a month; cache
+  aggressively, dedup across packs by sha1.
 - **`smrt_static`**: `source.url` points under
   `/v1/packs/{id}/static/...`. Not content-addressed; re-fetch per version
   and verify the manifest's `sha1`.

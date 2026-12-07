@@ -8,6 +8,11 @@ version section when a release is tagged.
 
 ### Fixed
 
+- A cache jar is immutable, and only the sample nginx config said so to clients,
+  so a mirror behind any other proxy, or behind an nginx set up without that
+  block, sent no `Cache-Control` at all. The mirror sends it itself, for a month,
+  and the sample config no longer does. A deployment that copied the block sends
+  the header twice with the same value until it is removed.
 - On a window wider than a pack's page the page stood against the left edge
   and left the rest of the window empty, about 940px of it at 2560. It now
   stands in the middle with equal margins.
