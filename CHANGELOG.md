@@ -8,6 +8,9 @@ version section when a release is tagged.
 
 ### Fixed
 
+- On a window wider than a pack's page the page stood against the left edge
+  and left the rest of the window empty, about 940px of it at 2560. It now
+  stands in the middle with equal margins.
 - A client holding a file's `ETag` got the whole file again: `If-None-Match`
   and `If-Match` never reached the code that answers them. A pack's pictures and
   files and the cache jars now answer `304` to a tag that still holds, and a
