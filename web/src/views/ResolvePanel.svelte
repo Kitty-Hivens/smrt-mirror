@@ -12,6 +12,7 @@
     report.missing.length === 0 &&
       report.conflicts.length === 0 &&
       report.version_issues.length === 0 &&
+      report.optional_version_issues.length === 0 &&
       report.overlaps.length === 0 &&
       report.loader_mismatch.length === 0 &&
       report.loader_version_issues.length === 0 &&
@@ -28,6 +29,7 @@
     {#if report.conflicts.length}<span class="pill danger">{t('resolve.conflicts', { n: report.conflicts.length })}</span>{/if}
     {#if report.optional_conflicts.length}<span class="pill warn">{t('resolve.optConflicts', { n: report.optional_conflicts.length })}</span>{/if}
     {#if report.version_issues.length}<span class="pill warn">{t('resolve.versionIssues', { n: report.version_issues.length })}</span>{/if}
+    {#if report.optional_version_issues.length}<span class="pill warn">{t('resolve.optVersionIssues', { n: report.optional_version_issues.length })}</span>{/if}
     {#if report.overlaps.length}<span class="pill warn">{t('resolve.overlaps', { n: report.overlaps.length })}</span>{/if}
     {#if report.loader_mismatch.length}<span class="pill danger">{t('resolve.loaderMismatch', { n: report.loader_mismatch.length })}</span>{/if}
     {#if report.loader_version_issues.length}<span class="pill danger">{t('resolve.loaderWindow', { n: report.loader_version_issues.length })}</span>{/if}
@@ -186,6 +188,21 @@
           <span class="faint">{t('resolve.ships', { v: v.present_version })}</span>
           <span class="mono">{v.required_range}</span>
           <span class="faint">{t('resolve.neededBy', { who: v.needed_by.join(', ') })}</span>
+        </div>
+      {/each}
+    </div>
+  {/if}
+
+  {#if report.optional_version_issues.length}
+    <div class="rlist">
+      <div class="rl-h warn">{t('resolve.optVersionIssuesH')}</div>
+      {#each report.optional_version_issues as v}
+        <div class="rl-row">
+          <span class="mono strong">{v.filename}</span>
+          <span class="faint">{t('resolve.ships', { v: v.present_version })}</span>
+          <span class="mono">{v.required_range}</span>
+          <span class="faint">{t('resolve.neededBy', { who: v.needed_by.join(', ') })}</span>
+          <span class="faint">{t('resolve.ifEnabled')}</span>
         </div>
       {/each}
     </div>

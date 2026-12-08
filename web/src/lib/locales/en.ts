@@ -233,6 +233,8 @@ export const en = {
   'resolve.conflictsH': 'Active conflict (both present)',
   'resolve.optConflicts': { one: '{n} optional conflict', other: '{n} optional conflicts' },
   'resolve.optConflictsH': 'Conditional conflict (an optional mod)',
+  'resolve.optVersionIssues': { one: '{n} optional version', other: '{n} optional versions' },
+  'resolve.optVersionIssuesH': 'Version outside a window (one of the two ships off)',
   'resolve.ifEnabled': 'only if both enabled',
   'resolve.versionIssuesH': 'Version outside a declared window',
   'resolve.overlapsH': 'Capability provided by more than one mod',

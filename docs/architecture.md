@@ -103,8 +103,15 @@ stops a publish is what means the pack cannot start: a declared hard dependency
 nothing satisfies (a bytecode-inferred one is recorded, not enforced); an
 artifact built for a loader the pack does not run with nothing present to bridge
 it; a required mixin whose target the pack's own copy of the host no longer
-carries; a dependency shipped outside the version window its requirer declared;
-and the pinned loader build sitting outside the window a jar declares on it.
+carries; a dependency shipped outside the version window its requirer declared,
+an optional one included when both ship switched on; and the pinned loader
+build sitting outside the window a jar declares on it. A dependency's window is
+read from the requirer's own manifest and held against the version the installed
+jar declares for itself, ordered the way the loader orders them (Maven's rule on
+Forge and NeoForge), because that is the comparison the loader makes: a Modrinth
+listing carries no windows, and a publisher's label for a file is not the
+version inside it. The harvest keeps both per build (`artifact_build`) and reads
+a jar recorded in an older shape once more.
 That last one needs the jar's own manifest, which for a Modrinth pin is not on
 this disk, so it comes from a pass of its own (`authoring/loaderreq.rs`) that
 reads each artifact once by HTTP range and remembers what it read. The rest --

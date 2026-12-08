@@ -47,6 +47,14 @@ overlaps: Array<CapabilityOverlap>,
  */
 version_issues: Array<VersionIssue>, 
 /**
+ * The same finding on an optional dependency with one of the two shipped
+ * switched off. The loader holds an installed optional dependency to its
+ * window as firmly as a required one, so this stops the game the moment a
+ * player turns that mod on; until then nothing happens. Advisory for that
+ * reason, the way a conflict with an opted-out mod is (#9).
+ */
+optional_version_issues: Array<VersionIssue>, 
+/**
  * The same finding against the loader itself: a jar declaring a build of
  * the pack's own loader that the pinned one does not satisfy (#164).
  *
