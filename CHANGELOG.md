@@ -8,6 +8,13 @@ version section when a release is tagged.
 
 ### Fixed
 
+- The editor's dependency report shouted every heading in capitals, opened
+  with mods carried by a connector, and showed a finding that stops the game in
+  the same small amber text as one that is only for reference. It now reads in
+  the order a curator acts on it: what stops the game, in red, then what is
+  worth a look, with what is only for reference folded away. Headings are
+  short, each says why it matters in a line under it, and a row reads as a
+  sentence with its versions set apart.
 - The pre-publish check missed a dependency outside its version window
   whenever the requirer is a mod Modrinth knows: it took that mod's
   dependencies from Modrinth, which lists them without windows, and named
