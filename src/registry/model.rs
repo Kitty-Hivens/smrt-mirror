@@ -161,6 +161,11 @@ pub struct RelationRow {
     pub confidence: i64,
 }
 
+/// The shape of [`BuildFacts`] a harvest writes now. A recorded build older than
+/// this is still read, and the jar is fetched once more so it is replaced: a
+/// fact the older read did not take cannot be derived from what it kept.
+pub const BUILD_FACTS_REV: i64 = 1;
+
 /// What one build of a jar says about its dependencies, for one loader. A jar
 /// with code of its own is its own build. A container with no code (More
 /// Enchantment Info, one nested build per loader) has the builds it nests.
@@ -168,6 +173,16 @@ pub struct RelationRow {
 pub struct BuildFacts {
     /// The loader this build is for, as the mirror spells it.
     pub loader: String,
+    /// The version the build declares for itself, its gradle placeholder
+    /// resolved. This, and not a publisher's label for the file, is what a
+    /// loader compares a dependant's window against.
+    #[serde(default)]
+    pub version: Option<String>,
+    /// `modid -> range` for every required or optional dependency the
+    /// manifest bounds. A loader holds an optional dependency to its window
+    /// too, whenever the target is installed.
+    #[serde(default)]
+    pub windows: std::collections::BTreeMap<String, String>,
     /// Modids the build's manifest declares required.
     #[serde(default)]
     pub requires: Vec<String>,
@@ -204,6 +219,12 @@ impl BuildFacts {
         add(&mut self.refs, other.refs);
         if self.language.is_none() {
             self.language = other.language;
+        }
+        if self.version.is_none() {
+            self.version = other.version;
+        }
+        for (modid, range) in other.windows {
+            self.windows.entry(modid).or_insert(range);
         }
         let requires = self.requires.clone();
         self.optional.retain(|m| !requires.contains(m));

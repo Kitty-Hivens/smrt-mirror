@@ -8,6 +8,17 @@ version section when a release is tagged.
 
 ### Fixed
 
+- The pre-publish check missed a dependency outside its version window
+  whenever the requirer is a mod Modrinth knows: it took that mod's
+  dependencies from Modrinth, which lists them without windows, and named
+  versions by the publisher's label for the file. It also ignored optional
+  dependencies, which a loader checks whenever the target is installed. Create
+  shipped Sound Physics Remastered 1.5.1 under Simple Voice Chat's
+  `[1.21.1-1.5.2,)` and NeoForge stopped the game while loading. Windows now
+  come from each build's own manifest, the installed version from the jar
+  itself, and Forge and NeoForge versions are ordered the way the loader
+  orders them. An optional dependency outside its window stops a publish when
+  both ship switched on, and is recorded as advisory when one ships off.
 - A cache jar is immutable, and only the sample nginx config said so to clients,
   so a mirror behind any other proxy, or behind an nginx set up without that
   block, sent no `Cache-Control` at all. The mirror sends it itself, for a month,

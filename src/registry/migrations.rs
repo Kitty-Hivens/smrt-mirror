@@ -112,6 +112,10 @@ const MIGRATIONS: &[(u32, Migration)] = &[
         28,
         Migration::Sql(include_str!("schema/0028_artifact_build.sql")),
     ),
+    (
+        29,
+        Migration::Sql(include_str!("schema/0029_artifact_build_rev.sql")),
+    ),
 ];
 
 /// Apply every migration newer than the recorded schema version, each in its

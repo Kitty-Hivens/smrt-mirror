@@ -230,6 +230,8 @@ export const ru: Dict = {
   'resolve.conflictsH': 'Активный конфликт (оба присутствуют)',
   'resolve.optConflicts': 'опц. конфликтов: {n}',
   'resolve.optConflictsH': 'Условный конфликт (опциональный мод)',
+  'resolve.optVersionIssues': 'опц. версий: {n}',
+  'resolve.optVersionIssuesH': 'Версия вне окна (один из двух выключен)',
   'resolve.ifEnabled': 'только если оба включены',
   'resolve.versionIssuesH': 'Версия вне заявленного окна',
   'resolve.overlapsH': 'Возможность даёт больше одного мода',

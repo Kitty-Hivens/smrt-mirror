@@ -652,19 +652,27 @@ pub fn set_artifact_builds(
     builds: &[crate::registry::model::BuildFacts],
     now: &str,
 ) -> Result<()> {
+    use crate::registry::model::BUILD_FACTS_REV;
     conn.execute("DELETE FROM artifact_build WHERE sha1 = ?1", params![sha1])?;
     if builds.is_empty() {
         conn.execute(
-            "INSERT INTO artifact_build (sha1, loader, facts, read_at) VALUES (?1, '', '{}', ?2)",
-            params![sha1, now],
+            "INSERT INTO artifact_build (sha1, loader, facts, read_at, facts_rev)
+             VALUES (?1, '', '{}', ?2, ?3)",
+            params![sha1, now, BUILD_FACTS_REV],
         )?;
         return Ok(());
     }
     for b in builds {
         conn.execute(
-            "INSERT OR REPLACE INTO artifact_build (sha1, loader, facts, read_at)
-             VALUES (?1, ?2, ?3, ?4)",
-            params![sha1, b.loader, serde_json::to_string(b)?, now],
+            "INSERT OR REPLACE INTO artifact_build (sha1, loader, facts, read_at, facts_rev)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                sha1,
+                b.loader,
+                serde_json::to_string(b)?,
+                now,
+                BUILD_FACTS_REV
+            ],
         )?;
     }
     Ok(())

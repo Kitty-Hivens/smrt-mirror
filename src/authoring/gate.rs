@@ -22,10 +22,11 @@
 //!   failure as the one below, one level down: the pin is a line in the pack's
 //!   own config, the mods around it move on their own, and a mod that raises
 //!   its floor stops the game before the main menu naming itself.
-//! - A hard dependency present at a version outside the window its requirer
-//!   declared. This was recorded rather than enforced at first, on the reasoning
-//!   that such windows are written optimistically and the pack usually runs
-//!   anyway. It does not: a loader reads the range out of the jar's own manifest
+//! - A dependency present at a version outside the window its requirer
+//!   declared, an optional one included when both ship switched on: the loader
+//!   checks an installed optional dependency as firmly as a required one.
+//!   This was recorded rather than enforced at first, on the reasoning that
+//!   such windows are written optimistically and the pack usually runs anyway. It does not: a loader reads the range out of the jar's own manifest
 //!   and refuses to start. A pack shipped Sodium 0.6.13 under a dependant
 //!   demanding `[0.8.12,)`, and the game died before the main menu, reporting a
 //!   different mod entirely.
@@ -132,6 +133,16 @@ pub fn check(report: &ResolveReport) -> BuildChecks {
             v.needed_by.join(", "),
         ));
     }
+    for v in &report.optional_version_issues {
+        advisory.push(format!(
+            "{} ships {} for {}, outside the {} that {} declares; one of the two ships switched off, so the game stops only if a player turns it on",
+            v.filename,
+            v.present_version,
+            v.target,
+            v.required_range,
+            v.needed_by.join(", "),
+        ));
+    }
     for l in &report.loader_version_issues {
         blocking.push(format!(
             "{} needs {} {}, and this pack pins {}",
@@ -184,6 +195,7 @@ mod tests {
             optional_conflicts: vec![],
             overlaps: vec![],
             version_issues: vec![],
+            optional_version_issues: vec![],
             loader_version_issues: vec![],
             not_on_loader: vec![],
             loader_mismatch: vec![],
@@ -368,6 +380,29 @@ mod tests {
         );
         assert_eq!(checks.advisory.len(), 1);
         assert!(checks.advisory[0].contains("somelib"));
+    }
+
+    // An optional dependency outside its window with one side switched off
+    // stops nothing until a player turns that side on: recorded, and the line
+    // says when it bites.
+    #[test]
+    fn an_optional_window_with_one_side_off_is_recorded_not_blocked() {
+        let checks = check(&ResolveReport {
+            optional_version_issues: vec![VersionIssue {
+                target: "sound_physics_remastered".into(),
+                filename: "SoundPhysicsRemastered.jar".into(),
+                present_version: "1.21.1-1.5.1".into(),
+                required_range: "[1.21.1-1.5.2,)".into(),
+                needed_by: vec!["voicechat.jar".into()],
+            }],
+            ..empty()
+        });
+        assert!(checks.blocking.is_empty(), "{checks:?}");
+        assert_eq!(checks.advisory.len(), 1);
+        let line = &checks.advisory[0];
+        assert!(line.contains("[1.21.1-1.5.2,)"), "{line}");
+        assert!(line.contains("voicechat.jar"), "{line}");
+        assert!(line.contains("turns it on"), "{line}");
     }
 
     // Everything else is recorded, never enforced -- a conflict the curator

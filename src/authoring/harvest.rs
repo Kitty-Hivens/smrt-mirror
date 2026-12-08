@@ -675,8 +675,19 @@ fn build_of(
             .map(|d| d.modid.clone())
             .collect()
     };
+    // Kept for required and optional alike: a loader refuses an installed
+    // optional dependency outside its window as firmly as a required one.
+    let windows = meta
+        .deps
+        .iter()
+        .filter(|d| matches!(d.kind, RelKind::Requires | RelKind::OptionalDep))
+        .filter_map(|d| Some((d.modid.clone(), d.version_range.clone()?)))
+        .collect();
     Some(BuildFacts {
         loader: loader?.to_string(),
+        // an unresolved gradle placeholder names no version at all
+        version: meta.version.clone().filter(|v| !v.contains("${")),
+        windows,
         requires: pick(RelKind::Requires),
         optional: pick(RelKind::OptionalDep),
         language: meta.language_loader.clone(),
@@ -4224,6 +4235,118 @@ mod tests {
         r.with_txn(|c| write_scan(c, &scan_of(vec![mei]), "T1"))
             .unwrap();
         assert_eq!(builds("sha_mei").len(), 1, "not read this pass, kept");
+    }
+
+    // A build recorded before the facts kept their windows is still read, so
+    // the check is never left with nothing, and is fetched once more so it is
+    // replaced: every gate that decides whether to fetch leaves it out.
+    #[test]
+    fn a_build_recorded_in_an_older_shape_is_read_again() {
+        let r = Registry::open_in_memory().unwrap();
+        let mut vc = jar(
+            "sha_vc",
+            "voicechat",
+            Some("2.6.27"),
+            vec!["neoforge".into()],
+        );
+        vc.builds = Some(vec![BuildFacts {
+            loader: "neoforge".into(),
+            optional: vec!["sound_physics_remastered".into()],
+            ..BuildFacts::default()
+        }]);
+        let scan = ScanData {
+            jars: vec![vc],
+            packs: vec![],
+            curseforge: HashMap::new(),
+            modrinth_modids_learned: 0,
+            dep_project_slugs: Default::default(),
+            project_envs: Default::default(),
+            github: Vec::new(),
+            modrinth_leg_ok: true,
+        };
+        r.with_txn(|c| write_scan(c, &scan, "T0")).unwrap();
+        let read = || r.with_conn(queries::artifact_build_shas).unwrap();
+        assert!(read().contains("sha_vc"), "written now: current");
+
+        r.with_conn_mut(|c| {
+            c.execute("UPDATE artifact_build SET facts_rev = 0", [])?;
+            Ok(())
+        })
+        .unwrap();
+        assert!(
+            !read().contains("sha_vc"),
+            "an older shape is fetched again"
+        );
+        let kept = r
+            .with_conn(|c| queries::artifact_builds(c, "sha_vc"))
+            .unwrap();
+        assert_eq!(kept.len(), 1, "and still read until it is replaced");
+    }
+
+    // What a build declares about its dependencies' versions, and about its
+    // own: the windows on required and optional alike, and the version with
+    // its gradle placeholder left out rather than recorded as text.
+    #[test]
+    fn a_build_keeps_its_windows_and_its_own_version() {
+        let meta = modmeta::parse_mods_toml(
+            r#"
+            modLoader="javafml"
+            loaderVersion="*"
+            [[mods]]
+            modId="voicechat"
+            version="1.21.1-2.6.27"
+            [[dependencies.voicechat]]
+            modId="sound_physics_remastered"
+            type="optional"
+            versionRange="[1.21.1-1.5.2,)"
+            [[dependencies.voicechat]]
+            modId="cloth_config"
+            type="optional"
+            versionRange="*"
+            [[dependencies.voicechat]]
+            modId="somelib"
+            type="required"
+            versionRange="[2.0,)"
+            [[dependencies.voicechat]]
+            modId="badmod"
+            type="incompatible"
+            versionRange="[1.0,)"
+            "#,
+        );
+        let b = build_of(
+            Some("neoforge"),
+            &meta,
+            &bytecode::JarBytecode::default(),
+            &[],
+        )
+        .unwrap();
+        assert_eq!(b.version.as_deref(), Some("1.21.1-2.6.27"));
+        assert_eq!(
+            b.windows
+                .get("sound_physics_remastered")
+                .map(String::as_str),
+            Some("[1.21.1-1.5.2,)")
+        );
+        assert_eq!(b.windows.get("somelib").map(String::as_str), Some("[2.0,)"));
+        assert!(
+            !b.windows.contains_key("cloth_config"),
+            "any version is no window"
+        );
+        assert!(
+            !b.windows.contains_key("badmod"),
+            "a conflict is not a dependency"
+        );
+
+        let mut placeholder = meta.clone();
+        placeholder.version = Some("${file.jarVersion}".into());
+        let b = build_of(
+            Some("neoforge"),
+            &placeholder,
+            &bytecode::JarBytecode::default(),
+            &[],
+        )
+        .unwrap();
+        assert_eq!(b.version, None);
     }
 
     // #1: two distinct jars of one mod with no version metadata both become

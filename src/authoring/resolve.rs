@@ -19,7 +19,9 @@
 
 use crate::domain::{PackConfig, SideClass, SourceDecl};
 use crate::registry::classify::{Classification, classify_artifact};
-use crate::registry::model::{GraphData, GraphEdge, RelKind, RelationRow, Severity, Source};
+use crate::registry::model::{
+    BuildFacts, GraphData, GraphEdge, RelKind, RelationRow, Severity, Source,
+};
 use crate::registry::{queries, semver};
 use anyhow::Result;
 use rusqlite::Connection;
@@ -55,6 +57,13 @@ pub struct ResolveReport {
     /// A present dependency whose shipped version sits outside a requirer's
     /// declared window.
     pub version_issues: Vec<VersionIssue>,
+    /// The same finding on an optional dependency with one of the two shipped
+    /// switched off. The loader holds an installed optional dependency to its
+    /// window as firmly as a required one, so this stops the game the moment a
+    /// player turns that mod on; until then nothing happens. Advisory for that
+    /// reason, the way a conflict with an opted-out mod is (#9).
+    #[serde(default)]
+    pub optional_version_issues: Vec<VersionIssue>,
     /// The same finding against the loader itself: a jar declaring a build of
     /// the pack's own loader that the pinned one does not satisfy (#164).
     ///
@@ -430,21 +439,7 @@ fn build_edges(
     chain: &HashSet<String>,
     by_mod_id: &HashMap<i64, usize>,
 ) -> Result<Vec<RelationRow>> {
-    let Some(sha) = a.sha1.as_deref() else {
-        return Ok(rows);
-    };
-    let on = runs_on(conn, a, chain)?;
-    let mut build: Option<crate::registry::model::BuildFacts> = None;
-    for b in queries::artifact_builds(conn, sha)? {
-        if !on.contains(&b.loader) {
-            continue;
-        }
-        match &mut build {
-            Some(x) => x.merge(b),
-            None => build = Some(b),
-        }
-    }
-    let Some(build) = build else {
+    let Some(build) = build_as_run(conn, a, chain)? else {
         return Ok(rows);
     };
     let declares = |list: &[String], modids: &[String]| {
@@ -531,6 +526,31 @@ fn note_embedded(embedded: &mut EmbeddedCopies, filename: &str, e: &RelationRow)
             .or_default()
             .push((filename.to_string(), e.version_range.clone()));
     }
+}
+
+/// The build an artifact runs as in this pack, as a harvest recorded it: the
+/// ones for the loaders it runs on, folded together. `None` when no harvest
+/// recorded one, which is "not read", never "declares nothing".
+fn build_as_run(
+    conn: &Connection,
+    a: &Present,
+    chain: &HashSet<String>,
+) -> Result<Option<BuildFacts>> {
+    let Some(sha) = a.sha1.as_deref() else {
+        return Ok(None);
+    };
+    let on = runs_on(conn, a, chain)?;
+    let mut build: Option<BuildFacts> = None;
+    for b in queries::artifact_builds(conn, sha)? {
+        if !on.contains(&b.loader) {
+            continue;
+        }
+        match &mut build {
+            Some(x) => x.merge(b),
+            None => build = Some(b),
+        }
+    }
+    Ok(build)
 }
 
 /// The embedded copies that answer a hard dependency on `target`. A bare
@@ -1310,6 +1330,76 @@ pub fn resolve_pack(conn: &Connection, cfg: &PackConfig) -> Result<ResolveReport
         }
     }
 
+    // The windows a build's own manifest puts on its dependencies, held against
+    // the version the installed mod declares for itself. This is what the
+    // loader checks, and the registry's edges cannot stand in for it: a mod
+    // Modrinth knows takes its edges from Modrinth, which lists dependencies
+    // without windows, and the registry names a version by the publisher's
+    // label for the file rather than by what the jar says it is. An optional
+    // dependency is checked too, because the loader checks it whenever the
+    // target is installed.
+    let mut optional_version_issues: Vec<VersionIssue> = Vec::new();
+    let mut builds: HashMap<usize, Option<BuildFacts>> = HashMap::new();
+    for (ai, a) in present.iter().enumerate() {
+        if let std::collections::hash_map::Entry::Vacant(v) = builds.entry(ai) {
+            v.insert(build_as_run(conn, a, &chain)?);
+        }
+        let Some(build) = builds.get(&ai).cloned().flatten() else {
+            continue;
+        };
+        let maven = matches!(build.loader.as_str(), "forge" | "neoforge");
+        for (modid, range) in &build.windows {
+            let Some((tid, bi)) = selector_present(conn, modid, &by_mod_id)? else {
+                continue;
+            };
+            if tid == a.mod_id {
+                continue;
+            }
+            let b = &present[bi];
+            // already found through an edge: one finding per pair
+            let known =
+                |v: &VersionIssue| v.filename == b.filename && v.needed_by.contains(&a.filename);
+            if version_issues.iter().any(known) || optional_version_issues.iter().any(known) {
+                continue;
+            }
+            if let std::collections::hash_map::Entry::Vacant(v) = builds.entry(bi) {
+                v.insert(build_as_run(conn, b, &chain)?);
+            }
+            let Some(version) = builds
+                .get(&bi)
+                .and_then(|t| t.as_ref())
+                .and_then(|t| t.version.clone())
+            else {
+                unchecked += 1;
+                continue;
+            };
+            let fits = if maven {
+                semver::maven_in_range(&version, range)
+            } else {
+                semver::in_range(&version, range)
+            };
+            match fits {
+                Some(true) => {}
+                None => unchecked += 1,
+                Some(false) => {
+                    let issue = VersionIssue {
+                        target: modid.clone(),
+                        filename: b.filename.clone(),
+                        present_version: version,
+                        required_range: range.clone(),
+                        needed_by: vec![a.filename.clone()],
+                    };
+                    let required = build.requires.iter().any(|r| r.eq_ignore_ascii_case(modid));
+                    if required || (a.default_enabled && b.default_enabled) {
+                        version_issues.push(issue);
+                    } else {
+                        optional_version_issues.push(issue);
+                    }
+                }
+            }
+        }
+    }
+
     // A required target a present mod `provides` as a capability is satisfied.
     // So is one the loader ships natively -- a modern fork bundling what is a
     // separate mod on Forge (Cleanroom loads mixins, so a MixinBooter dependency
@@ -1457,6 +1547,7 @@ pub fn resolve_pack(conn: &Connection, cfg: &PackConfig) -> Result<ResolveReport
     conflicts.sort_by(|x, y| (&x.a, &x.b).cmp(&(&y.a, &y.b)));
     optional_conflicts.sort_by(|x, y| (&x.a, &x.b).cmp(&(&y.a, &y.b)));
     version_issues.sort_by(|x, y| (&x.filename, &x.target).cmp(&(&y.filename, &y.target)));
+    optional_version_issues.sort_by(|x, y| (&x.filename, &x.target).cmp(&(&y.filename, &y.target)));
     unresolved.sort();
     unresolved.dedup();
 
@@ -1509,6 +1600,7 @@ pub fn resolve_pack(conn: &Connection, cfg: &PackConfig) -> Result<ResolveReport
         optional_conflicts,
         overlaps,
         version_issues,
+        optional_version_issues,
         // the async pass fills this one; a pure resolve has not looked
         loader_version_issues: Vec::new(),
         not_on_loader: Vec::new(),
@@ -1774,6 +1866,121 @@ mod tests {
                 .1
                 .contains(&"modrinth:PT".to_string())
         );
+    }
+
+    /// Simple Voice Chat and Sound Physics Remastered on a NeoForge pack as the
+    /// registry holds two Modrinth mods: the version a label for the file, and
+    /// the windows only in what the builds declare. `spr` is the version the
+    /// Sound Physics build declares for itself, `None` for a build never read.
+    fn voicechat_pack(spr: Option<&str>, spr_on: bool) -> (Registry, PackConfig) {
+        let r = Registry::open_in_memory().unwrap();
+        r.with_conn_mut(|c| {
+            let vc = upsert::upsert_mod_by_alias(c, &[("modid", "voicechat")], NOW)?;
+            upsert::upsert_mod_version(
+                c,
+                vc,
+                "neoforge-1.21.1-2.6.27",
+                &["neoforge"],
+                "sha_vc",
+                10,
+                None,
+                None,
+                NOW,
+            )?;
+            let sp = upsert::upsert_mod_by_alias(c, &[("modid", "sound_physics_remastered")], NOW)?;
+            upsert::upsert_mod_version(
+                c,
+                sp,
+                "neoforge-1.21.1-1.5.1",
+                &["neoforge"],
+                "sha_spr",
+                10,
+                None,
+                None,
+                NOW,
+            )?;
+            upsert::set_artifact_builds(
+                c,
+                "sha_vc",
+                &[BuildFacts {
+                    loader: "neoforge".into(),
+                    version: Some("1.21.1-2.6.27".into()),
+                    optional: vec!["sound_physics_remastered".into()],
+                    windows: [(
+                        "sound_physics_remastered".to_string(),
+                        "[1.21.1-1.5.2,)".to_string(),
+                    )]
+                    .into(),
+                    ..BuildFacts::default()
+                }],
+                NOW,
+            )?;
+            if let Some(v) = spr {
+                upsert::set_artifact_builds(
+                    c,
+                    "sha_spr",
+                    &[BuildFacts {
+                        loader: "neoforge".into(),
+                        version: Some(v.into()),
+                        ..BuildFacts::default()
+                    }],
+                    NOW,
+                )?;
+            }
+            Ok(())
+        })
+        .unwrap();
+        let mut cfg = config(vec![
+            declared("voicechat.jar", true, cache("sha_vc")),
+            declared("SoundPhysicsRemastered.jar", spr_on, cache("sha_spr")),
+        ]);
+        cfg.loader.name = "neoforge".into();
+        (r, cfg)
+    }
+
+    // The case that reached a player: Voice Chat wants Sound Physics 1.5.2 or
+    // newer if it is there at all, the pack shipped 1.5.1 with both on, and
+    // NeoForge stopped the game while loading. Read off the builds, and in the
+    // loader's own ordering, it is a version issue like any other.
+    #[test]
+    fn an_installed_optional_dependency_is_held_to_its_window() {
+        let (r, cfg) = voicechat_pack(Some("1.21.1-1.5.1"), true);
+        let rep = r.with_conn(|c| resolve_pack(c, &cfg)).unwrap();
+        assert_eq!(rep.version_issues.len(), 1, "{:?}", rep.version_issues);
+        let v = &rep.version_issues[0];
+        assert_eq!(v.filename, "SoundPhysicsRemastered.jar");
+        assert_eq!(
+            v.present_version, "1.21.1-1.5.1",
+            "the version the jar declares, not the label of the file"
+        );
+        assert_eq!(v.required_range, "[1.21.1-1.5.2,)");
+        assert_eq!(v.needed_by, vec!["voicechat.jar".to_string()]);
+        assert!(rep.optional_version_issues.is_empty());
+
+        let (r, cfg) = voicechat_pack(Some("1.21.1-1.5.2"), true);
+        let rep = r.with_conn(|c| resolve_pack(c, &cfg)).unwrap();
+        assert!(rep.version_issues.is_empty(), "{:?}", rep.version_issues);
+    }
+
+    // Switched off, it stops nothing until a player turns it on: recorded apart,
+    // so the gate can say so instead of refusing the publish.
+    #[test]
+    fn an_optional_dependency_shipped_off_is_a_finding_apart() {
+        let (r, cfg) = voicechat_pack(Some("1.21.1-1.5.1"), false);
+        let rep = r.with_conn(|c| resolve_pack(c, &cfg)).unwrap();
+        assert!(rep.version_issues.is_empty(), "{:?}", rep.version_issues);
+        assert_eq!(rep.optional_version_issues.len(), 1);
+    }
+
+    // A build nobody has read says nothing about its version, and the label of
+    // its file is not one: unchecked, never a guess.
+    #[test]
+    fn a_build_never_read_leaves_the_window_unchecked() {
+        let (r, cfg) = voicechat_pack(None, true);
+        let rep = r.with_conn(|c| resolve_pack(c, &cfg)).unwrap();
+        assert!(rep.version_issues.is_empty(), "{:?}", rep.version_issues);
+        assert!(rep.optional_version_issues.is_empty());
+        assert!(rep.version_windows_unchecked >= 1);
     }
 
     // On Fabric the Fabric build is the one that runs, and it says nothing of
