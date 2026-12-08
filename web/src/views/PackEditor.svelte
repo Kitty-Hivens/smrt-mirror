@@ -1,6 +1,5 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { flip } from 'svelte/animate';
   import { api, ApiError } from '../lib/api';
   import { dialogs } from '../lib/dialogs.svelte';
   import { route } from '../lib/route.svelte';
@@ -8,7 +7,7 @@
   import { TEXT_LANGUAGES, languagesFor } from '../lib/languages';
   import { advertisesModList } from '../lib/handshake';
   import { assetPath } from '../lib/packassets';
-  import { arrive, depart, settle, stagger } from '../lib/motion.svelte';
+  import { arrive } from '../lib/motion.svelte';
   import { openPackSession, type PackSession } from '../lib/packsession.svelte';
   import { JAVA_MAJORS, suggestedJava } from '../lib/java';
   import { changedPaths, createTouches } from '../lib/touched.svelte';
@@ -23,6 +22,7 @@
     PackConfig,
     PackEvent,
     PackLevel,
+    PackModStatus,
     ResolveReport,
     SourceDecl,
     ValidateReport,
@@ -36,7 +36,7 @@
   import BrandingEditor from './BrandingEditor.svelte';
   import PackGraph from './PackGraph.svelte';
   import JobLog from './JobLog.svelte';
-  import ModIcon from './ModIcon.svelte';
+  import ModList from './ModList.svelte';
   import ResolvePanel from './ResolvePanel.svelte';
   import ModrinthPicker from './ModrinthPicker.svelte';
   import MirrorPicker from './MirrorPicker.svelte';
@@ -48,7 +48,6 @@
   import Field from './ui/Field.svelte';
   import {
     cardImageError,
-    filenameError,
     javaError,
     relPathError,
     requiredError,
@@ -59,16 +58,6 @@
   import TabStrip from './ui/TabStrip.svelte';
   import FloatDock from './ui/FloatDock.svelte';
 
-  // Every type a mod row can be pinned to. A type missing from this list cannot
-  // be chosen, and a row that already holds one draws an empty picker, since the
-  // trigger shows the label of the option matching its value and there is none.
-  const MOD_SOURCE_OPTIONS = [
-    { value: 'smrt_cache', label: 'cache' },
-    { value: 'modrinth', label: 'modrinth' },
-    { value: 'curseforge', label: 'curseforge' },
-    { value: 'github', label: 'github' },
-    { value: 'smrt_static', label: 'static' },
-  ];
   const ASSET_SOURCE_OPTIONS = [
     { value: 'smrt_static', label: 'static' },
     { value: 'modrinth', label: 'modrinth' },
@@ -328,6 +317,43 @@
   // recompute the pulled dependencies of the saved config
   let refilling = $state(false);
 
+  // What each mod is, the version it is on and what it could move to. Read
+  // from the saved config, like the resolve, and read again once a version
+  // change made here has landed.
+  let modStatus = $state<PackModStatus | null>(null);
+  let statusDue = $state(false);
+  let statusGeneration = 0;
+  async function readModStatus() {
+    const generation = ++statusGeneration;
+    try {
+      const s = await api.packMods(packId);
+      if (generation === statusGeneration) modStatus = s;
+    } catch {
+      // the list stays editable without it, it only loses the versions
+    }
+  }
+  /// The dependency check, read without opening its report, so what it finds
+  /// can sit on the rows it is about.
+  async function readFindings() {
+    try {
+      const r = await api.resolvePack(packId);
+      if (!resolving) resReport = r;
+    } catch {
+      // same as above: the rows lose their findings, nothing else
+    }
+  }
+  $effect(() => {
+    if (saveState !== 'saved' || !statusDue) return;
+    // a bulk update lands as several saves in a row, so this waits for them
+    // to stop before asking again
+    const timer = setTimeout(() => {
+      statusDue = false;
+      void readModStatus();
+      void readFindings();
+    }, 1500);
+    return () => clearTimeout(timer);
+  });
+
   // published build versions, for "revert config to build" (config edits autosave
   // with no undo, so the last built state is the recovery point). The picker is an
   // action menu -- `revertPick` resets to the placeholder after each choice.
@@ -546,6 +572,10 @@
       revertVersions = [];
     }
     loading = false;
+    if (cfg && rev !== null) {
+      void readModStatus();
+      void readFindings();
+    }
   }
   load();
 
@@ -1557,63 +1587,17 @@
             onFiles={onDropJars}
           />
 
-          <div class="mods">
-            {#each cfg.mods as m, i (m)}
-              <div class="modrow row-in" use:stagger={i} animate:settle out:depart>
-                <ModIcon name={m.filename} iconUrl={m.display?.icon_url} source={m.source} size={24} mono />
-                <!-- no room for a caption in this row, so the verdict is the
-                     control's own state and its title, which is where a dense
-                     row can say something without growing -->
-                <input
-                  class="fn mono"
-                  class:bad={!!filenameError(m.filename)}
-                  bind:value={m.filename}
-                  placeholder={t('pe.filename')}
-                  aria-label={t('pe.filename')}
-                  aria-invalid={!!filenameError(m.filename)}
-                  title={say(filenameError(m.filename)) ?? ''}
-                />
-                <span class="srcsel">
-                  <Select
-                    compact
-                    full
-                    value={m.source.type}
-                    options={MOD_SOURCE_OPTIONS}
-                    ariaLabel={t('pe.source')}
-                    onChange={(v) => changeSourceType(i, v as SourceDecl['type'])}
-                  />
-                </span>
-                <div class="ref">
-                  {#if m.source.type === 'smrt_cache'}
-                    <button class="sm" onclick={() => (pick = { src: 'cache', row: i })}>{t('pe.choose')}</button>
-                    <span class="refval mono faint">{m.source.sha1 ? m.source.sha1.slice(0, 12) : t('pe.unset')}</span>
-                  {:else if m.source.type === 'modrinth'}
-                    <button class="sm" onclick={() => (pick = { src: 'modrinth', row: i })}>{t('pe.choose')}</button>
-                    <span class="refval mono faint">{m.source.project_id || t('pe.unset')}</span>
-                  {:else if m.source.type === 'curseforge'}
-                    <input class="mono num" type="number" bind:value={m.source.project_id} placeholder="project_id" aria-label={t('pe.projectId')} />
-                    <input class="mono num" type="number" bind:value={m.source.file_id} placeholder="file_id" aria-label={t('pe.fileId')} />
-                  {:else if m.source.type === 'github'}
-                    <input class="mono repo" bind:value={m.source.repo} placeholder="owner/name" aria-label={t('pe.repo')} />
-                    <input class="mono" bind:value={m.source.tag} placeholder="tag" aria-label={t('pe.tag')} />
-                    <input class="mono" bind:value={m.source.asset} placeholder="asset" aria-label={t('pe.asset')} />
-                  {:else}
-                    <input class="mono" bind:value={m.source.rel_path} placeholder="rel_path" aria-label={t('pe.relPath')} />
-                  {/if}
-                </div>
-                <label class="ck" title={t('pe.defHint')}><input type="checkbox" bind:checked={m.default_enabled} /> {t('pe.def')}</label>
-                <!-- Offered on every row: a slug outranks the publisher a mod is
-                     pinned from, which is what keeps a mod moved between
-                     publishers reading as the same mod rather than as one
-                     removed and another added. -->
-                <input class="slug mono" bind:value={m.slug} placeholder={t('pe.slug')} aria-label={t('pe.slug')} title={t('pe.slugHint')} />
-                <button class="danger sm del" onclick={() => removeMod(i)} aria-label={t('common.delete')}>x</button>
-              </div>
-            {/each}
-            {#if cfg.mods.length === 0}
-              <div class="muted empty-row">{t('pe.noMods')}</div>
-            {/if}
-          </div>
+          <ModList
+            {packId}
+            bind:mods={cfg.mods}
+            status={modStatus}
+            report={resReport}
+            {canEdit}
+            onChooseSource={(i, src) => (pick = { src, row: i })}
+            onChangeSourceType={changeSourceType}
+            onRemove={removeMod}
+            onRepinned={() => (statusDue = true)}
+          />
         </Section>
 
         <Section title={t('pe.assets')} count={(cfg.assets ?? []).length}>
@@ -2169,82 +2153,10 @@
     margin-bottom: var(--space-4);
   }
 
-  /* mods */
-  .mods {
-    margin-top: var(--space-3);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-  }
-  .modrow {
-    display: grid;
-    grid-template-columns: 24px minmax(120px, 1.4fr) 116px minmax(120px, 1.2fr) auto minmax(90px, 1fr) 30px;
-    align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-2);
-    border: 1px solid var(--seam);
-    border-radius: var(--radius-sm);
-    background: var(--panel-2);
-  }
-  .modrow input {
-    padding: 5px 7px;
-    font-size: var(--fs-sm);
-  }
   /* a value the mirror would refuse, marked where the row has no space to
-     explain -- the sentence is on the control's title */
+     explain: the sentence is on the control's title */
   input.bad {
     border-color: var(--danger);
-  }
-  /* curator slug in the 7th grid column: the stable optional-toggle key for
-     smrt_cache mods (ADR 0002) */
-  .modrow .slug {
-    min-width: 0;
-    opacity: 0.85;
-  }
-  /* the source-type Select wrapper occupies the grid's 3rd column; the trigger
-     (full) fills it, and min-width:0 lets it shrink in the narrow flex reflow */
-  .srcsel {
-    display: flex;
-    min-width: 0;
-  }
-  .ref {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-width: 0;
-  }
-  /* One grid column holds whatever the row's type needs, which is three fields
-     for a release asset. Left at their own width they shrink evenly, and with
-     the preview open that is around sixty pixels each: the repository, the one
-     part of the pin anybody reads, is then clipped to a few characters. It gets
-     twice the share of the tag and the asset name. */
-  .ref input {
-    flex: 1 1 0;
-    min-width: 0;
-  }
-  .ref input.repo {
-    flex: 2 1 0;
-  }
-  .refval {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: var(--fs-xs);
-  }
-  .ck {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    font-size: var(--fs-xs);
-    color: var(--fg-dim);
-    white-space: nowrap;
-  }
-  .del {
-    padding: 4px 8px;
-  }
-  .empty-row {
-    padding: var(--space-3);
-    font-size: var(--fs-md);
   }
   .flushtable {
     margin-top: var(--space-3);
@@ -2398,65 +2310,4 @@
     }
   }
 
-  /* mod row: the 8-column desktop grid becomes a stacked flex card on narrow
-     viewports. Every control is preserved -- only the arrangement changes. */
-  @container view (min-width: 561px) and (max-width: 768px) {
-    .modrow {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space-2);
-    }
-    .modrow .fn {
-      flex: 1 1 45%;
-      min-width: 120px;
-      width: auto;
-    }
-    .modrow .srcsel {
-      flex: 0 0 auto;
-      width: auto;
-    }
-    .modrow .ref {
-      flex: 1 1 45%;
-      min-width: 120px;
-    }
-    .modrow .ck {
-      flex: 0 0 auto;
-    }
-    .modrow .slug {
-      flex: 1 1 240px;
-      min-width: 120px;
-      width: auto;
-    }
-    .modrow .del {
-      flex: 0 0 auto;
-    }
-  }
-  @container view (max-width: 560px) {
-    .modrow {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space-2);
-    }
-    .modrow .fn {
-      flex: 1 1 auto;
-      min-width: 0;
-      width: auto;
-    }
-    .modrow .srcsel,
-    .modrow .ref {
-      flex: 1 1 100%;
-      width: auto;
-    }
-    .modrow .ck {
-      flex: 0 0 auto;
-    }
-    .modrow .slug {
-      flex: 1 1 auto;
-      min-width: 120px;
-      width: auto;
-    }
-    .modrow .del {
-      flex: 0 0 auto;
-    }
-  }
 </style>

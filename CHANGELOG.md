@@ -307,6 +307,16 @@ version section when a release is tagged.
 
 ### Added
 
+- The pack editor's mod list reads like a pack rather than a config file. Each
+  row names the mod, its side, the version it is on and the newer beta or
+  release on offer, and a version picker lists every build with its channel,
+  date and notes and says whether the one picked fits the windows the other
+  mods declare. What the dependency check finds sits on the row it is about,
+  with problem rows first. "Available to update" opens into a list of every
+  offer, filtered by side or channel, and updates the selected mods after
+  checking each one: a build that would break something is held with the
+  reason. Filename, source and slug are one click into the row.
+
 - The editor can ask what each mod in a pack is and what it could move to.
   `GET /v1/authoring/packs/{id}/mods` names every declared mod, its pinned
   version and channel, its side, and the newest beta or release that runs on

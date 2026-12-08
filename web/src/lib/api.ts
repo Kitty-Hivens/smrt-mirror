@@ -44,6 +44,9 @@ import type {
   PulledPreview,
   ReleaseRow,
   ResolveReport,
+  PackModStatus,
+  ModVersion,
+  CandidateCheck,
   SpoofReport,
   UnassignedJar,
   UploadRow,
@@ -625,6 +628,18 @@ export const api = {
   // declare. A dangling target is a requirement this pack does not carry.
   packGraph: (id: string) =>
     getJson<GraphData>(`/v1/authoring/packs/${encodeURIComponent(id)}/graph`),
+  // what each declared mod is and what it could move to (#278)
+  packMods: (id: string) =>
+    getJson<PackModStatus>(`/v1/authoring/packs/${encodeURIComponent(id)}/mods`),
+  modVersions: (id: string, filename: string) =>
+    getJson<ModVersion[]>(
+      `/v1/authoring/packs/${encodeURIComponent(id)}/mods/versions?filename=${encodeURIComponent(filename)}`,
+    ),
+  checkModVersion: (id: string, filename: string, pick: { version_id?: string; file_id?: number }) =>
+    postJson<CandidateCheck>(`/v1/authoring/packs/${encodeURIComponent(id)}/mods/check`, {
+      filename,
+      ...pick,
+    }),
   resolvePack: (id: string) =>
     getJson<ResolveReport>(`/v1/authoring/packs/${encodeURIComponent(id)}/resolve`),
 

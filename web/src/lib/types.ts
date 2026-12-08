@@ -31,6 +31,12 @@ export type { DeclaredAsset } from './bindings/DeclaredAsset';
 export type { SourceDecl } from './bindings/SourceDecl';
 export type { LoaderSpec } from './bindings/LoaderSpec';
 export type { Display } from './bindings/Display';
+export type { PackModStatus } from './bindings/PackModStatus';
+export type { ModStatus } from './bindings/ModStatus';
+export type { ModCandidate } from './bindings/ModCandidate';
+export type { ModVersion } from './bindings/ModVersion';
+export type { CandidateCheck } from './bindings/CandidateCheck';
+export type { CandidateIssue } from './bindings/CandidateIssue';
 
 // wire manifest (for the launcher-faithful preview)
 export type { PackManifest } from './bindings/PackManifest';
