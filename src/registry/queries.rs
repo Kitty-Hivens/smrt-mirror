@@ -1906,15 +1906,16 @@ pub fn shas_read(conn: &Connection) -> Result<Vec<String>> {
     // was read before the pin was recorded: it is never fetched again, so the
     // fingerprint is never taken, so the pin row is never written, and the pack
     // that points at it resolves to nothing for good.
-    // And its builds recorded: a jar read before builds were recorded is
-    // fetched once more, or the pin stays without them for good.
+    // And its builds recorded in the current shape: a jar read before builds
+    // were recorded, or before they kept what they keep now, is fetched once
+    // more, or the pin stays without them for good.
     let mut stmt = conn.prepare(
         "SELECT DISTINCT j.sha1 FROM jar_read j
            JOIN curseforge_file cf ON cf.sha1 = j.sha1
            JOIN artifact_build b ON b.sha1 = j.sha1
-          WHERE cf.project_id IS NOT NULL",
+          WHERE cf.project_id IS NOT NULL AND b.facts_rev >= ?1",
     )?;
-    let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+    let rows = stmt.query_map(params![BUILD_FACTS_REV], |r| r.get::<_, String>(0))?;
     let mut out = Vec::new();
     for row in rows {
         out.push(row?);
@@ -1932,9 +1933,12 @@ pub fn github_pins_read(conn: &Connection) -> Result<Vec<(String, String, String
     let mut stmt = conn.prepare(
         "SELECT DISTINCT g.repo, g.tag, g.asset FROM github_asset g
            JOIN jar_read j ON j.sha1 = g.sha1
-           JOIN artifact_build b ON b.sha1 = g.sha1",
+           JOIN artifact_build b ON b.sha1 = g.sha1
+          WHERE b.facts_rev >= ?1",
     )?;
-    let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+    let rows = stmt.query_map(params![BUILD_FACTS_REV], |r| {
+        Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+    })?;
     let mut out = Vec::new();
     for row in rows {
         out.push(row?);
@@ -1970,10 +1974,13 @@ pub fn artifact_embedded_all(conn: &Connection) -> Result<HashMap<String, Vec<Em
     Ok(out)
 }
 
-/// Every sha1 a harvest has recorded builds for, read or found to have none.
+/// Every sha1 a harvest has recorded builds for in the current shape, read or
+/// found to have none. A jar recorded in an older shape is not here, so it is
+/// fetched once more.
 pub fn artifact_build_shas(conn: &Connection) -> Result<HashSet<String>> {
-    let mut stmt = conn.prepare("SELECT DISTINCT sha1 FROM artifact_build")?;
-    let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+    let mut stmt =
+        conn.prepare("SELECT DISTINCT sha1 FROM artifact_build WHERE facts_rev >= ?1")?;
+    let rows = stmt.query_map(params![BUILD_FACTS_REV], |r| r.get::<_, String>(0))?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
