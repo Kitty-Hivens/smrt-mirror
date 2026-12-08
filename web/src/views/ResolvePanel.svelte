@@ -374,21 +374,33 @@
   }
 
   /* A group is a quiet block with its tone on the left edge only: the colour
-     says how serious, the text itself stays the panel's own. */
+     says how serious, the text itself stays the panel's own. The edge is a bar
+     of its own rather than a border: a one-sided border on a rounded box bends
+     into the corners and thins out into a hook at the bottom. */
   .group {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
     padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
     border-radius: var(--radius-md);
     background: var(--panel-2);
-    border-left: 3px solid var(--seam-bright);
   }
-  .group.danger {
-    border-left-color: var(--danger);
+  .group::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: var(--space-2);
+    bottom: var(--space-2);
+    width: 3px;
+    border-radius: 3px;
+    background: var(--seam-bright);
   }
-  .group.warn {
-    border-left-color: var(--warn);
+  .group.danger::before {
+    background: var(--danger);
+  }
+  .group.warn::before {
+    background: var(--warn);
   }
 
   .sec-head {
