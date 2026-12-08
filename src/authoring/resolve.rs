@@ -1107,6 +1107,141 @@ pub fn pack_graph(conn: &Connection, cfg: &PackConfig) -> Result<GraphData> {
     Ok(GraphData { nodes, edges })
 }
 
+/// What putting one build in place of a declared mod would break, judged before
+/// it is put there.
+///
+/// The same comparison the resolve makes for the pack as it is, turned on a
+/// build the pack does not hold yet: the windows the pack's other mods declare
+/// on this one, held against the version the candidate declares for itself,
+/// and the windows the candidate declares, held against the versions the pack
+/// ships. A required dependency the candidate names and nothing in the pack
+/// answers is said as well.
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export, export_to = "bindings/")]
+pub struct CandidateIssue {
+    /// `outside_window`: another mod's window excludes the candidate.
+    /// `needs_version`: the candidate's window excludes a mod the pack ships.
+    /// `needs_missing`: the candidate requires a mod the pack does not ship.
+    pub kind: String,
+    /// The other side: who declares the window, or what the candidate needs.
+    pub other: String,
+    pub range: String,
+    /// The version found on the side being judged, when there is one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub present: Option<String>,
+}
+
+/// Judge `candidate` as the build behind `filename` in `cfg`. Windows that
+/// cannot be compared are left out, as everywhere in this pass: a finding is a
+/// real one or it is not made.
+pub fn check_candidate(
+    conn: &Connection,
+    cfg: &PackConfig,
+    filename: &str,
+    candidate: &BuildFacts,
+) -> Result<Vec<CandidateIssue>> {
+    let present = place_mods(conn, cfg)?.present;
+    let mut by_mod_id: HashMap<i64, usize> = HashMap::new();
+    for (i, p) in present.iter().enumerate() {
+        by_mod_id.entry(p.mod_id).or_insert(i);
+    }
+    let chain = queries::loader_chain(conn, &cfg.loader.name)?;
+    let this = present.iter().position(|p| p.filename == filename);
+    let fits = |loader: &str, version: &str, range: &str| {
+        if matches!(loader, "forge" | "neoforge") {
+            semver::maven_in_range(version, range)
+        } else {
+            semver::in_range(version, range)
+        }
+    };
+    let mut issues = Vec::new();
+
+    // what the pack's other mods ask of this one
+    if let (Some(ti), Some(version)) = (this, candidate.version.as_deref()) {
+        let target = present[ti].mod_id;
+        for (ai, a) in present.iter().enumerate() {
+            if ai == ti {
+                continue;
+            }
+            let Some(build) = build_as_run(conn, a, &chain)? else {
+                continue;
+            };
+            for (modid, range) in &build.windows {
+                let hit = selector_present(conn, modid, &by_mod_id)?;
+                if hit.map(|(id, _)| id) != Some(target) {
+                    continue;
+                }
+                if fits(&build.loader, version, range) == Some(false) {
+                    issues.push(CandidateIssue {
+                        kind: "outside_window".into(),
+                        other: a.filename.clone(),
+                        range: range.clone(),
+                        present: Some(version.to_string()),
+                    });
+                }
+            }
+        }
+    }
+
+    // what the candidate asks of the pack
+    let loader_provided = queries::loader_provided_capabilities(conn, &cfg.loader.name)?;
+    for (modid, range) in &candidate.windows {
+        if is_loader_dep(modid) || loader_provided.contains(modid) {
+            continue;
+        }
+        match selector_present(conn, modid, &by_mod_id)? {
+            Some((_, bi)) if Some(bi) == this => {}
+            Some((_, bi)) => {
+                let b = &present[bi];
+                let Some(version) = build_as_run(conn, b, &chain)?.and_then(|t| t.version) else {
+                    continue;
+                };
+                if fits(&candidate.loader, &version, range) == Some(false) {
+                    issues.push(CandidateIssue {
+                        kind: "needs_version".into(),
+                        other: b.filename.clone(),
+                        range: range.clone(),
+                        present: Some(version),
+                    });
+                }
+            }
+            None => {
+                if candidate
+                    .requires
+                    .iter()
+                    .any(|r| r.eq_ignore_ascii_case(modid))
+                {
+                    issues.push(CandidateIssue {
+                        kind: "needs_missing".into(),
+                        other: modid.clone(),
+                        range: range.clone(),
+                        present: None,
+                    });
+                }
+            }
+        }
+    }
+    // and a required dependency named with no window at all
+    for modid in &candidate.requires {
+        if candidate.windows.contains_key(modid)
+            || is_loader_dep(modid)
+            || loader_provided.contains(modid)
+        {
+            continue;
+        }
+        if selector_present(conn, modid, &by_mod_id)?.is_none() {
+            issues.push(CandidateIssue {
+                kind: "needs_missing".into(),
+                other: modid.clone(),
+                range: String::new(),
+                present: None,
+            });
+        }
+    }
+    Ok(issues)
+}
+
 /// Resolve `cfg` against the registry graph reachable through `conn`.
 pub fn resolve_pack(conn: &Connection, cfg: &PackConfig) -> Result<ResolveReport> {
     // 1. Place each declared jar mod on the graph.
@@ -1970,6 +2105,56 @@ mod tests {
         let rep = r.with_conn(|c| resolve_pack(c, &cfg)).unwrap();
         assert!(rep.version_issues.is_empty(), "{:?}", rep.version_issues);
         assert_eq!(rep.optional_version_issues.len(), 1);
+    }
+
+    // A build is judged before it is put in place: the windows other mods put on
+    // it, and the ones it puts on them, the same way the pack as it stands is.
+    #[test]
+    fn a_candidate_is_judged_against_the_pack_before_it_is_chosen() {
+        let (r, cfg) = voicechat_pack(Some("1.21.1-1.5.2"), true);
+        let spr = |v: &str| BuildFacts {
+            loader: "neoforge".into(),
+            version: Some(v.into()),
+            ..BuildFacts::default()
+        };
+        let issues = r
+            .with_conn(|c| {
+                check_candidate(c, &cfg, "SoundPhysicsRemastered.jar", &spr("1.21.1-1.5.1"))
+            })
+            .unwrap();
+        assert_eq!(issues.len(), 1, "{issues:?}");
+        assert_eq!(issues[0].kind, "outside_window");
+        assert_eq!(issues[0].other, "voicechat.jar");
+        assert_eq!(issues[0].range, "[1.21.1-1.5.2,)");
+        let issues = r
+            .with_conn(|c| {
+                check_candidate(c, &cfg, "SoundPhysicsRemastered.jar", &spr("1.21.1-1.5.5"))
+            })
+            .unwrap();
+        assert!(issues.is_empty(), "{issues:?}");
+
+        // and the other way: a Voice Chat that wants more than the pack ships,
+        // and one that needs a mod the pack does not carry
+        let vc = BuildFacts {
+            loader: "neoforge".into(),
+            version: Some("1.21.1-2.7.0".into()),
+            requires: vec!["opus_natives".into()],
+            optional: vec!["sound_physics_remastered".into()],
+            windows: [(
+                "sound_physics_remastered".to_string(),
+                "[1.21.1-1.6.0,)".to_string(),
+            )]
+            .into(),
+            ..BuildFacts::default()
+        };
+        let issues = r
+            .with_conn(|c| check_candidate(c, &cfg, "voicechat.jar", &vc))
+            .unwrap();
+        let kinds: Vec<&str> = issues.iter().map(|i| i.kind.as_str()).collect();
+        assert!(kinds.contains(&"needs_version"), "{issues:?}");
+        assert!(kinds.contains(&"needs_missing"), "{issues:?}");
+        let v = issues.iter().find(|i| i.kind == "needs_version").unwrap();
+        assert_eq!(v.present.as_deref(), Some("1.21.1-1.5.2"));
     }
 
     // A build nobody has read says nothing about its version, and the label of

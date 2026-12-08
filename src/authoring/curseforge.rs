@@ -249,6 +249,166 @@ impl CurseForge {
     }
 }
 
+/// One file of a project as a version listing shows it: enough to name it,
+/// date it, say which channel it is on and what it runs on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectFile {
+    pub file_id: i64,
+    pub display_name: String,
+    pub file_name: String,
+    /// `release` | `beta` | `alpha`, CurseForge's 1, 2 and 3 in the words the
+    /// rest of the mirror uses.
+    pub channel: String,
+    /// RFC 3339.
+    pub published: String,
+    /// Game versions and loader names together, the way CurseForge lists them.
+    pub game_versions: Vec<String>,
+    pub size_bytes: u64,
+}
+
+/// CurseForge's number for a loader, for narrowing a file listing to it.
+/// `None` for a loader CurseForge does not list; a fork lists under its base.
+pub fn loader_type(loader: &str) -> Option<u32> {
+    Some(match loader.to_ascii_lowercase().as_str() {
+        "forge" | "cleanroom" => 1,
+        "fabric" => 4,
+        "quilt" => 5,
+        "neoforge" => 6,
+        _ => return None,
+    })
+}
+
+fn channel_of(release_type: i64) -> &'static str {
+    match release_type {
+        1 => "release",
+        2 => "beta",
+        _ => "alpha",
+    }
+}
+
+/// How many pages of a listing are read: the newest files are the ones a
+/// version picker is opened for, and a project with thousands of files would
+/// otherwise cost a request per fifty of them.
+const MAX_FILE_PAGES: usize = 4;
+const FILE_PAGE: usize = 50;
+
+impl CurseForge {
+    /// A project's files, newest first, optionally narrowed to a game version
+    /// and a loader.
+    pub async fn project_files(
+        &self,
+        project_id: i64,
+        game_version: Option<&str>,
+        loader: Option<u32>,
+    ) -> Result<Vec<ProjectFile>> {
+        let mut out = Vec::new();
+        for page in 0..MAX_FILE_PAGES {
+            let mut query: Vec<(&str, String)> = vec![
+                ("index", (page * FILE_PAGE).to_string()),
+                ("pageSize", FILE_PAGE.to_string()),
+            ];
+            if let Some(v) = game_version {
+                query.push(("gameVersion", v.to_string()));
+            }
+            if let Some(l) = loader {
+                query.push(("modLoaderType", l.to_string()));
+            }
+            let resp = self
+                .http
+                .get(format!("{}/v1/mods/{project_id}/files", self.base))
+                .query(&query)
+                .header("x-api-key", &self.key)
+                .header(reqwest::header::ACCEPT, "application/json")
+                .timeout(METADATA_TIMEOUT)
+                .send()
+                .await
+                .context("curseforge files get")?;
+            let status = resp.status();
+            if !status.is_success() {
+                let body = resp.text().await.unwrap_or_default();
+                return Err(anyhow!("curseforge files HTTP {status}: {body}"));
+            }
+            let parsed: FilesResponse = resp.json().await.context("decode curseforge files")?;
+            let got = parsed.data.len();
+            out.extend(parsed.data.into_iter().map(|f| ProjectFile {
+                file_id: f.id,
+                display_name: f.display_name,
+                file_name: f.file_name,
+                channel: channel_of(f.release_type).to_string(),
+                published: f.file_date,
+                game_versions: f.game_versions,
+                size_bytes: f.file_length,
+            }));
+            if got < FILE_PAGE {
+                break;
+            }
+        }
+        out.sort_by(|a, b| b.published.cmp(&a.published));
+        Ok(out)
+    }
+
+    /// Project names by id, in one request. An id CurseForge does not know is
+    /// absent from the answer.
+    pub async fn project_names(&self, ids: &[i64]) -> Result<HashMap<i64, String>> {
+        if ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let resp = self
+            .http
+            .post(format!("{}/v1/mods", self.base))
+            .header("x-api-key", &self.key)
+            .header(reqwest::header::ACCEPT, "application/json")
+            .timeout(METADATA_TIMEOUT)
+            .json(&ModsRequest { mod_ids: ids })
+            .send()
+            .await
+            .context("curseforge mods post")?;
+        let status = resp.status();
+        if !status.is_success() {
+            let body = resp.text().await.unwrap_or_default();
+            return Err(anyhow!("curseforge mods HTTP {status}: {body}"));
+        }
+        let parsed: ModsResponse = resp.json().await.context("decode curseforge mods")?;
+        Ok(parsed.data.into_iter().map(|m| (m.id, m.name)).collect())
+    }
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ModsRequest<'a> {
+    mod_ids: &'a [i64],
+}
+
+#[derive(Deserialize)]
+struct ModsResponse {
+    data: Vec<ModName>,
+}
+
+#[derive(Deserialize)]
+struct ModName {
+    id: i64,
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct FilesResponse {
+    data: Vec<ListedFile>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ListedFile {
+    id: i64,
+    display_name: String,
+    file_name: String,
+    release_type: i64,
+    file_date: String,
+    #[serde(default)]
+    file_length: u64,
+    #[serde(default)]
+    game_versions: Vec<String>,
+}
+
 #[derive(Deserialize)]
 struct FileResponse {
     data: FileData,
@@ -465,6 +625,35 @@ mod tests {
             err.contains("999"),
             "names the project it really belongs to: {err}"
         );
+    }
+
+    // A listing is newest first whatever order it arrives in, and carries the
+    // channel in the mirror's words rather than CurseForge's numbers.
+    #[tokio::test]
+    async fn a_project_listing_is_dated_and_channelled() {
+        let body = r#"{"data":[
+            {"id":1,"displayName":"Configured 2.6.0","fileName":"configured-2.6.0.jar","releaseType":1,
+             "fileDate":"2024-11-04T00:00:00Z","fileLength":10,"gameVersions":["1.21.1","NeoForge"]},
+            {"id":3,"displayName":"Configured 2.6.3","fileName":"configured-2.6.3.jar","releaseType":2,
+             "fileDate":"2025-11-30T00:00:00Z","fileLength":12,"gameVersions":["1.21.1","NeoForge"]}
+        ]}"#;
+        let base = stub(vec![("/v1/mods/457570/files".into(), body.into())]).await;
+        let cf = CurseForge::with_base(&base, "k".into()).unwrap();
+        let files = cf
+            .project_files(457570, Some("1.21.1"), loader_type("neoforge"))
+            .await
+            .unwrap();
+        assert_eq!(files.len(), 2);
+        assert_eq!(files[0].file_id, 3, "newest first");
+        assert_eq!(files[0].channel, "beta");
+        assert_eq!(files[1].channel, "release");
+    }
+
+    #[test]
+    fn a_fork_lists_under_its_base_loader() {
+        assert_eq!(loader_type("cleanroom"), Some(1));
+        assert_eq!(loader_type("NeoForge"), Some(6));
+        assert_eq!(loader_type("lwjgl3ify"), None);
     }
 
     #[tokio::test]

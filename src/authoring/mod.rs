@@ -29,6 +29,7 @@ pub mod mcping;
 pub mod mixinscan;
 pub mod modmeta;
 pub mod modrinth;
+pub mod modstatus;
 pub mod packdoc;
 pub mod packstream;
 pub mod reconstruct;

@@ -307,6 +307,13 @@ version section when a release is tagged.
 
 ### Added
 
+- The editor can ask what each mod in a pack is and what it could move to.
+  `GET /v1/authoring/packs/{id}/mods` names every declared mod, its pinned
+  version and channel, its side, and the newest beta or release that runs on
+  the pack's loader and game version when that is newer. `.../mods/versions`
+  lists one mod's builds for picking, and `.../mods/check` judges a build
+  against the pack's version windows before it is chosen.
+
 - A pack's discussion takes topics as well as reports: a question, an idea, how
   a pack plays. Anyone signed in starts one on a published pack with
   `POST /v1/authoring/packs/{id}/topics` (`{title, body?}`), it lists beside
