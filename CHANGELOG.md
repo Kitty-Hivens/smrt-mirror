@@ -312,7 +312,7 @@ version section when a release is tagged.
   release on offer, and a version picker lists every build with its channel,
   date and notes and says whether the one picked fits the windows the other
   mods declare. What the dependency check finds sits on the row it is about,
-  with problem rows first. "Available to update" opens into a list of every
+  with problem rows first. "Available to update" opens a window with every
   offer, filtered by side or channel, and updates the selected mods after
   checking each one: a build that would break something is held with the
   reason. Filename, source and slug are one click into the row.

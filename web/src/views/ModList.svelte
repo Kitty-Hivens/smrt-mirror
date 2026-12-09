@@ -3,9 +3,8 @@
   import { settle } from '../lib/motion.svelte';
   import { t } from '../lib/i18n.svelte';
   import { filenameError, say } from '../lib/validate';
-  import { detailOf } from '../lib/toasts.svelte';
+  import { CHANNEL_LABEL as CHANNEL, sideChip } from '../lib/modside';
   import type {
-    CandidateCheck,
     DeclaredMod,
     ModStatus,
     PackModStatus,
@@ -15,6 +14,7 @@
   import ModIcon from './ModIcon.svelte';
   import Select from './ui/Select.svelte';
   import VersionPicker from './VersionPicker.svelte';
+  import ModUpdates from './ModUpdates.svelte';
 
   // The pack's mods as a curator reads them: what each one is, the version it
   // is on, whether a newer build is offered, and what the dependency check
@@ -150,19 +150,6 @@
 
   let open = $state<string | null>(null);
 
-  function sideChip(s: ModStatus | undefined): { cls: string; text: string } | null {
-    if (!s) return null;
-    if (s.required) return { cls: 'lock', text: t('ml.required') };
-    if (s.side === 'client') return { cls: 'client', text: t('ml.client') };
-    if (s.side === 'server') return { cls: 'server', text: t('ml.server') };
-    if (s.side === 'both') return { cls: 'both', text: t('ml.both') };
-    return null;
-  }
-  const CHANNEL: Record<string, 'catalog.ch.beta' | 'catalog.ch.alpha'> = {
-    beta: 'catalog.ch.beta',
-    alpha: 'catalog.ch.alpha',
-  };
-
   // ── moving a pin ──
   function repin(file: string, pick: { version_id?: string; file_id?: number }, to: { label: string; channel: string; published: string }) {
     const m = mods.find((x) => x.filename === file);
@@ -181,77 +168,11 @@
   let picking = $state<string | null>(null);
   const pickable = (m: DeclaredMod) => m.source.type === 'modrinth' || m.source.type === 'curseforge';
 
-  // ── the updates on offer, as a list of their own ──
+  // the updates on offer, in a window of their own
   let updatesOpen = $state(false);
-  let side = $state<'all' | 'client' | 'shared'>('all');
-  let releasesOnly = $state(false);
-  let chosen = $state<Record<string, boolean>>({});
   const offers = $derived(
-    mods
-      .map((m) => ({ m, s: view(m) }))
-      .filter(({ s }) => !!s?.update)
-      .filter(({ s }) => {
-        // a mod whose side is not known is in neither half, only under all
-        if (side === 'all') return true;
-        if (side === 'client') return s!.side === 'client' && !s!.required;
-        return s!.side === 'both' || s!.side === 'server' || !!s!.required;
-      })
-      .filter(({ s }) => !releasesOnly || s!.update!.channel === 'release'),
+    mods.map((m) => ({ m, s: view(m) })).filter((o): o is { m: DeclaredMod; s: ModStatus } => !!o.s?.update),
   );
-  const chosenOffers = $derived(offers.filter(({ m }) => chosen[m.filename]));
-  type Outcome = { state: 'checking' } | { state: 'applied' } | { state: 'held'; check: CandidateCheck } | { state: 'failed'; why: string };
-  let outcomes = $state<Record<string, Outcome>>({});
-  let running = $state(false);
-
-  /// Each chosen update is fetched and judged before it is applied, a few at a
-  /// time. What fits is applied; what would break something is held, with the
-  /// reason, and can still be taken by hand.
-  async function applyChosen() {
-    if (running) return;
-    running = true;
-    const queue = [...chosenOffers];
-    for (const { m } of queue) outcomes[m.filename] = { state: 'checking' };
-    const work = async () => {
-      for (let next = queue.shift(); next; next = queue.shift()) {
-        const { m, s } = next;
-        const up = s!.update!;
-        const pick = up.version_id ? { version_id: up.version_id } : { file_id: up.file_id! };
-        try {
-          const check = await api.checkModVersion(packId, m.filename, pick);
-          if (check.issues.length) {
-            outcomes[m.filename] = { state: 'held', check };
-          } else {
-            repin(m.filename, pick, { label: up.label, channel: up.channel, published: up.published });
-            outcomes[m.filename] = { state: 'applied' };
-            chosen[m.filename] = false;
-          }
-        } catch (e) {
-          outcomes[m.filename] = { state: 'failed', why: detailOf(e) };
-        }
-      }
-    };
-    await Promise.all([work(), work(), work()]);
-    running = false;
-  }
-
-  function takeAnyway(file: string) {
-    const s = mods.find((m) => m.filename === file);
-    const st = s && view(s);
-    if (!st?.update) return;
-    const up = st.update;
-    repin(file, up.version_id ? { version_id: up.version_id } : { file_id: up.file_id! }, {
-      label: up.label,
-      channel: up.channel,
-      published: up.published,
-    });
-    outcomes[file] = { state: 'applied' };
-  }
-  const issueText = (i: CandidateCheck['issues'][number]) =>
-    i.kind === 'outside_window'
-      ? t('vp.outsideWindow', { who: i.other, range: i.range, v: i.present ?? '' })
-      : i.kind === 'needs_version'
-        ? t('vp.needsVersion', { what: i.other, range: i.range, v: i.present ?? '' })
-        : t('vp.needsMissing', { what: i.other, range: i.range });
 </script>
 
 <div class="ml">
@@ -272,64 +193,11 @@
   {/if}
 
   {#if count.updates}
-    <div class="upd" class:open={updatesOpen}>
-      <button class="upd-hd" onclick={() => (updatesOpen = !updatesOpen)} aria-expanded={updatesOpen}>
-        <span class="chev" aria-hidden="true"></span>
-        <span>{t('ml.available')} <b>{count.updates}</b></span>
-        <span class="quiet">{t('ml.availableHint')}</span>
-      </button>
-      {#if updatesOpen}
-        <div class="upd-body">
-          <div class="upd-tools">
-            <div class="seg" role="group" aria-label={t('ml.side')}>
-              <button class:on={side === 'all'} onclick={() => (side = 'all')}>{t('ml.sideAll')}</button>
-              <button class:on={side === 'client'} onclick={() => (side = 'client')}>{t('ml.sideClient')}</button>
-              <button class:on={side === 'shared'} onclick={() => (side = 'shared')}>{t('ml.sideShared')}</button>
-            </div>
-            <label class="ck"><input type="checkbox" bind:checked={releasesOnly} /> {t('ml.releasesOnly')}</label>
-            <span class="grow"></span>
-            <button class="sm" onclick={() => offers.forEach(({ m }) => (chosen[m.filename] = true))}>{t('ml.pickAll')}</button>
-            <button class="sm" onclick={() => (chosen = {})}>{t('ml.pickNone')}</button>
-            <button class="sm primary" disabled={!canEdit || running || chosenOffers.length === 0} onclick={applyChosen}>
-              {running ? t('ml.applying') : t('ml.apply', { n: chosenOffers.length })}
-            </button>
-          </div>
-          <ul class="offers">
-            {#each offers as { m, s } (m.filename)}
-              {@const chip = sideChip(s)}
-              {@const out = outcomes[m.filename]}
-              <li>
-                <label class="offer">
-                  <input type="checkbox" bind:checked={chosen[m.filename]} disabled={running} />
-                  <ModIcon name={nameOf(m)} iconUrl={m.display?.icon_url} source={m.source} size={22} mono />
-                  <span class="who2">
-                    <span class="on">{nameOf(m)}</span>
-                    {#if chip}<span class="side {chip.cls}">{chip.text}</span>{/if}
-                  </span>
-                  <span class="mv">
-                    <code class="from" title={s!.version}>{s!.version}</code>
-                    <span class="arrow" aria-hidden="true">→</span>
-                    <code class="to" title={s!.update!.label}>{s!.update!.label}</code>
-                    <span class="ch {s!.update!.channel}">{CHANNEL[s!.update!.channel] ? t(CHANNEL[s!.update!.channel]) : ''}</span>
-                  </span>
-                </label>
-                {#if out?.state === 'checking'}
-                  <div class="out quiet">{t('vp.checking')}</div>
-                {:else if out?.state === 'held'}
-                  <div class="out held">
-                    {#each out.check.issues as i}<span>{issueText(i)}</span>{/each}
-                    <button class="sm" onclick={() => takeAnyway(m.filename)}>{t('ml.takeAnyway')}</button>
-                  </div>
-                {:else if out?.state === 'failed'}
-                  <div class="out held">{t('vp.checkFailed', { why: out.why })}</div>
-                {/if}
-              </li>
-            {/each}
-            {#if offers.length === 0}<li class="quiet pad">{t('ml.noOffers')}</li>{/if}
-          </ul>
-        </div>
-      {/if}
-    </div>
+    <button class="upd" onclick={() => (updatesOpen = true)}>
+      <span>{t('ml.available')} <b>{count.updates}</b></span>
+      <span class="quiet">{t('ml.availableHint')}</span>
+      <span class="chev" aria-hidden="true"></span>
+    </button>
   {/if}
 
   <div class="list">
@@ -444,6 +312,16 @@
   </div>
 </div>
 
+{#if updatesOpen}
+  <ModUpdates
+    {packId}
+    {offers}
+    {canEdit}
+    onClose={() => (updatesOpen = false)}
+    onApply={(file, pick, to) => repin(file, pick, { label: to.label, channel: to.channel, published: to.published })}
+  />
+{/if}
+
 {#if picking}
   {@const m = mods.find((x) => x.filename === picking)}
   {#if m}
@@ -537,149 +415,35 @@
     color: var(--warn);
   }
 
-  /* the updates on offer: one line, opened into a list of its own */
+  /* the updates on offer: one line that opens them in a window */
   .upd {
-    border-radius: var(--radius-md);
-    background: var(--panel-2);
-  }
-  .upd-hd {
-    width: 100%;
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 8px var(--space-3);
     padding: 10px 14px;
     border: none;
-    background: transparent;
+    border-radius: var(--radius-md);
+    background: var(--panel-2);
     box-shadow: none;
     min-height: 0;
     text-align: left;
     font: 400 var(--fs-sm) var(--sans);
     color: var(--fg);
   }
-  .upd-hd b {
+  .upd:hover {
+    background: var(--panel-3);
+  }
+  .upd b {
     font-weight: 650;
   }
-  .chev {
+  .upd .chev {
+    margin-left: auto;
     width: 6px;
     height: 6px;
     border-right: 1.5px solid currentColor;
     border-bottom: 1.5px solid currentColor;
     transform: rotate(-45deg);
-    transition: transform var(--dur-enter) var(--ease-out);
-  }
-  .upd.open .chev {
-    transform: rotate(45deg);
-  }
-  .upd-body {
-    padding: 0 14px 12px;
-  }
-  .upd-tools {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2) var(--space-3);
-    padding: 4px 0 10px;
-    border-bottom: 1px solid var(--seam);
-  }
-  .seg {
-    display: inline-flex;
-    border: 1px solid var(--seam-bright);
-    border-radius: var(--radius-sm);
-    overflow: hidden;
-  }
-  .seg button {
-    border: none;
-    border-radius: 0;
-    box-shadow: none;
-    min-height: 0;
-    padding: 4px 10px;
-    font: 400 var(--fs-sm) var(--sans);
-    background: transparent;
-    color: var(--fg-dim);
-  }
-  .seg button.on {
-    background: var(--panel-3);
-    color: var(--fg);
-  }
-  .ck {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: var(--fs-sm);
-    color: var(--fg-dim);
-  }
-  .grow {
-    flex: 1;
-  }
-  .offers {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    max-height: 420px;
-    overflow-y: auto;
-    scrollbar-width: thin;
-  }
-  .offers li {
-    border-bottom: 1px solid var(--seam);
-  }
-  /* versions in columns of their own, so a long list reads down them */
-  .offer {
-    display: grid;
-    grid-template-columns: 18px 22px minmax(0, 1fr) minmax(0, 1.5fr);
-    align-items: center;
-    gap: 10px;
-    padding: 7px 2px;
-    font-size: var(--fs-sm);
-    min-width: 0;
-  }
-  .who2 {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-  }
-  .offer .on {
-    font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    min-width: 0;
-  }
-  .mv {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr) 40px;
-    align-items: baseline;
-    gap: 8px;
-    min-width: 0;
-  }
-  .offer code {
-    font: var(--fs-xs) var(--mono);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    min-width: 0;
-  }
-  .offer .from {
-    text-align: right;
-    color: var(--fg-dim);
-  }
-  .offer .to {
-    color: var(--ok);
-  }
-  .arrow {
-    color: var(--fg-faint);
-  }
-  .out {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 10px;
-    padding: 0 2px 8px 34px;
-    font-size: var(--fs-sm);
-  }
-  .out.held {
-    color: var(--danger);
   }
 
   /* one mod */
@@ -1014,19 +778,6 @@
     .f.ref,
     .dactions {
       grid-column: auto;
-    }
-    .offer {
-      grid-template-columns: 18px 22px minmax(0, 1fr);
-      row-gap: 4px;
-    }
-    .mv {
-      grid-column: 3;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 2px 8px;
-    }
-    .offer .from {
-      text-align: left;
     }
   }
 </style>
