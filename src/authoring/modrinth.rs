@@ -119,6 +119,51 @@ impl Modrinth {
         Ok(out)
     }
 
+    /// The newest version of each file's project that runs where it is asked
+    /// about, by the file's sha1: the update a pinned file could move to.
+    ///
+    /// One request for a whole pack rather than a listing per mod. `loaders` and
+    /// `game_versions` narrow it to builds the pack can run, and
+    /// `version_types` to the channels worth offering, so a project whose newest
+    /// build is an alpha answers with its newest beta or release instead. A file
+    /// with nothing newer still answers, with its own version; telling those
+    /// apart is the caller's, by comparing ids.
+    pub async fn latest_for_files(
+        &self,
+        hashes: &[String],
+        loaders: &[String],
+        game_versions: &[String],
+        version_types: &[&str],
+    ) -> Result<HashMap<String, Version>> {
+        let mut out = HashMap::new();
+        for chunk in hashes.chunks(BATCH_SIZE) {
+            let body = UpdateRequest {
+                hashes: chunk,
+                algorithm: "sha1",
+                loaders,
+                game_versions,
+                version_types,
+            };
+            let resp = send_with_backoff(
+                self.http
+                    .post(format!("{}/v2/version_files/update", self.base))
+                    .json(&body),
+            )
+            .await
+            .context("version_files/update post")?;
+            let status = resp.status();
+            if !status.is_success() {
+                let body = resp.text().await.unwrap_or_default();
+                return Err(anyhow!(
+                    "modrinth version_files/update HTTP {status}: {body}"
+                ));
+            }
+            let map: HashMap<String, Version> = resp.json().await.context("decode")?;
+            out.extend(map);
+        }
+        Ok(out)
+    }
+
     /// Whether a caller-supplied project handle may be pasted into an upstream
     /// path.
     ///
@@ -564,6 +609,15 @@ struct VersionFilesRequest<'a> {
     algorithm: &'static str,
 }
 
+#[derive(Serialize)]
+struct UpdateRequest<'a> {
+    hashes: &'a [String],
+    algorithm: &'static str,
+    loaders: &'a [String],
+    game_versions: &'a [String],
+    version_types: &'a [&'a str],
+}
+
 /// One Minecraft version as Modrinth indexes it. `version_type` separates a
 /// release from a snapshot, which is the difference between what a pack is
 /// normally built against and what almost nothing is mirrored for.
@@ -653,6 +707,14 @@ pub struct Version {
     /// pre-releases so the operator isn't wading through every snapshot.
     #[serde(default)]
     pub version_type: String,
+    /// When the version was published (RFC 3339). Orders builds the way their
+    /// authors released them, which a version string often does not.
+    #[serde(default)]
+    pub date_published: String,
+    /// The author's release notes, Markdown. Absent on a version published
+    /// without any.
+    #[serde(default)]
+    pub changelog: Option<String>,
     #[serde(default)]
     pub game_versions: Vec<String>,
     #[serde(default)]

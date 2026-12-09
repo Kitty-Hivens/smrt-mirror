@@ -114,6 +114,31 @@ existing one. To rebuild a pack from a fresh archive, delete it first or
 bootstrap under another id. The CLI's `bootstrap` writes to a file you name and
 is yours to point wherever you like.
 
+### What each mod is, and what it could move to
+
+`GET /v1/authoring/packs/{id}/mods` describes every mod the saved config
+declares: the name its publisher gives it, the version pinned and its channel,
+the side it runs on (from the last build, else from the registry), whether the
+last build locked it required, and the newest beta or release that runs on the
+pack's loader and game version when that is newer than the pin. Modrinth is
+asked once for the whole pack, CurseForge once per project. A mod held in the
+mirror's cache or pinned to a GitHub release is described but not checked for
+updates, and says so (`update_checked: false`). A publisher that does not answer
+is named in `unanswered`, and its mods carry no version rather than a claim that
+nothing is newer.
+
+`GET .../mods/versions?filename=` lists every build of one mod, newest first,
+with those that do not run here marked `compatible: false` rather than left
+out. `POST .../mods/check` (`{filename, version_id}` or `{filename, file_id}`,
+edit level) judges one of them before it is chosen: the build is fetched, read
+for what it declares, and dropped, then held against the pack the way the
+pre-publish check holds the pack itself -- the windows other mods put on it,
+the windows it puts on them, and any required dependency the pack does not
+ship.
+
+Moving a mod is still an edit of its source in the config, saved like any
+other; these only say what there is to move to and what the move would do.
+
 ### The pack card
 
 What the catalogue shows: an icon, a banner, gallery shots and a CommonMark

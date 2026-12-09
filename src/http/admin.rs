@@ -177,6 +177,15 @@ fn authoring_router(state: AppState) -> Router {
             post(preview_dependencies),
         )
         .route("/v1/authoring/packs/{pack_id}/resolve", get(pack_resolve))
+        .route("/v1/authoring/packs/{pack_id}/mods", get(pack_mods))
+        .route(
+            "/v1/authoring/packs/{pack_id}/mods/versions",
+            get(pack_mod_versions),
+        )
+        .route(
+            "/v1/authoring/packs/{pack_id}/mods/check",
+            post(pack_mod_check),
+        )
         .route("/v1/authoring/packs/{pack_id}/graph", get(pack_graph_view))
         .route("/v1/search/mods", get(search_mods_combined))
         .route("/v1/modrinth/search", get(modrinth_search))
@@ -1075,6 +1084,101 @@ async fn pack_resolve(
     crate::authoring::scope_modrinth_deps(&cfg, &mut report, &state.registry, &state.modrinth)
         .await;
     Ok(Json(report))
+}
+
+/// Every mod the pack declares, described for the editor: its name, the version
+/// pinned and its channel, its side, and the newest beta or release that runs
+/// here when there is one. Reads the saved config, like the resolve, and the
+/// last build for what only a build knows.
+async fn pack_mods(
+    State(state): State<AppState>,
+    Extension(identity): Extension<Identity>,
+    Path(pack_id): Path<String>,
+) -> Result<Json<crate::authoring::modstatus::PackModStatus>, ApiError> {
+    super::auth::authorize(&state, &identity, &pack_id, PackLevel::View).await?;
+    let cfg = state.storage.load_pack_config(&pack_id).await?;
+    // an unbuilt pack has no manifest, and that is a pack, not an error
+    let manifest = state.storage.load_latest_manifest(&pack_id).await.ok();
+    let status = crate::authoring::modstatus::pack_mod_status(
+        &cfg,
+        manifest.as_ref(),
+        &state.registry,
+        &state.modrinth,
+        state.curseforge.as_deref(),
+    )
+    .await
+    .map_err(ApiError::Internal)?;
+    Ok(Json(status))
+}
+
+#[derive(serde::Deserialize)]
+struct ModVersionsQuery {
+    filename: String,
+}
+
+/// Every build of one declared mod, newest first, the ones that do not run here
+/// marked rather than dropped: what the version picker lists.
+async fn pack_mod_versions(
+    State(state): State<AppState>,
+    Extension(identity): Extension<Identity>,
+    Path(pack_id): Path<String>,
+    Query(q): Query<ModVersionsQuery>,
+) -> Result<Json<Vec<crate::authoring::modstatus::ModVersion>>, ApiError> {
+    super::auth::authorize(&state, &identity, &pack_id, PackLevel::View).await?;
+    let cfg = state.storage.load_pack_config(&pack_id).await?;
+    if !cfg.mods.iter().any(|m| m.filename == q.filename) {
+        return Err(ApiError::NotFound);
+    }
+    let chain = crate::authoring::modstatus::loader_chain(&state.registry, &cfg.loader.name)
+        .await
+        .map_err(ApiError::Internal)?;
+    let versions = crate::authoring::modstatus::mod_versions(
+        &cfg,
+        &q.filename,
+        &chain,
+        &state.modrinth,
+        state.curseforge.as_deref(),
+    )
+    .await
+    .map_err(|e| ApiError::BadRequest(format!("{e:#}")))?;
+    Ok(Json(versions))
+}
+
+#[derive(serde::Deserialize)]
+struct ModCheckBody {
+    filename: String,
+    #[serde(default)]
+    version_id: Option<String>,
+    #[serde(default)]
+    file_id: Option<i64>,
+}
+
+/// What moving one mod to a build would break, judged before the move: the build
+/// is fetched, read and dropped. An editor's question, so it takes the edit
+/// level -- it costs a download from somebody else's server each time.
+async fn pack_mod_check(
+    State(state): State<AppState>,
+    Extension(identity): Extension<Identity>,
+    Path(pack_id): Path<String>,
+    Json(body): Json<ModCheckBody>,
+) -> Result<Json<crate::authoring::modstatus::CandidateCheck>, ApiError> {
+    super::auth::authorize(&state, &identity, &pack_id, PackLevel::Edit).await?;
+    let cfg = state.storage.load_pack_config(&pack_id).await?;
+    if !cfg.mods.iter().any(|m| m.filename == body.filename) {
+        return Err(ApiError::NotFound);
+    }
+    let check = crate::authoring::modstatus::check_candidate(
+        &cfg,
+        &body.filename,
+        body.version_id.as_deref(),
+        body.file_id,
+        &state.registry,
+        &state.modrinth,
+        state.curseforge.as_deref(),
+    )
+    .await
+    .map_err(|e| ApiError::BadRequest(format!("{e:#}")))?;
+    Ok(Json(check))
 }
 
 /// The pack's own relation graph: its mods, wired by what the exact artifacts it
