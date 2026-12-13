@@ -256,7 +256,8 @@
 <style>
   .bc {
     padding: 4px 0 var(--space-5);
-    max-width: 1100px;
+    max-width: 1600px;
+    margin-inline: auto;
   }
   .bc :global(.section) {
     margin-bottom: var(--space-4);

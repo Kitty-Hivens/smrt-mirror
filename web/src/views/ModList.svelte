@@ -240,10 +240,32 @@
         {:else}
           <span></span>
         {/if}
-        <label class="sw" title={s?.required ? t('ml.requiredHint') : t('pe.defHint')}>
-          <input type="checkbox" bind:checked={m.default_enabled} aria-label={t('pe.def')} />
-          <span class="track" aria-hidden="true"></span>
-        </label>
+        <!-- A required mod ships installed whatever this says: the build locks
+             it because something else in the pack cannot start without it, and
+             the launcher installs a locked entry without reading the flag. So
+             the switch is shown locked rather than live beside a note saying
+             the player cannot turn it off, which is a control contradicting its
+             own label. -->
+        {#if s?.required}
+          <span class="sw locked" title={t('ml.requiredHint')} aria-label={t('ml.required')}>
+            <span class="track" aria-hidden="true"></span>
+            <svg class="lock" width="10" height="12" viewBox="0 0 10 12" aria-hidden="true">
+              <path
+                d="M2 5V3.5a3 3 0 0 1 6 0V5"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.4"
+                stroke-linecap="round"
+              />
+              <rect x="0.7" y="5" width="8.6" height="6.3" rx="1.6" fill="currentColor" />
+            </svg>
+          </span>
+        {:else}
+          <label class="sw" title={t('pe.defHint')}>
+            <input type="checkbox" bind:checked={m.default_enabled} aria-label={t('pe.def')} />
+            <span class="track" aria-hidden="true"></span>
+          </label>
+        {/if}
 
         {#each fs as f}
           <div class="why {f.tone}">
@@ -642,6 +664,24 @@
   }
   .sw input:focus-visible + .track {
     box-shadow: var(--ring);
+  }
+  /* locked on: the shape of a switch, with the reason drawn in it */
+  .sw.locked {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: default;
+    color: var(--fg-dim);
+  }
+  .sw.locked .track {
+    background: var(--seam-bright);
+    opacity: 0.55;
+  }
+  .sw.locked .track::after {
+    display: none;
+  }
+  .sw.locked .lock {
+    position: relative;
   }
 
   .why {

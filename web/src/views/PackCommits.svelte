@@ -210,7 +210,11 @@
 
 <style>
   .commits {
-    max-width: 1100px;
+    /* the width the pack's own page settled on, and centred for the same
+       reason: a column pinned to the left of a 2560px window reads as a page
+       that failed to load the rest of itself */
+    max-width: 1600px;
+    margin-inline: auto;
     padding-bottom: var(--space-5);
   }
   .empty {

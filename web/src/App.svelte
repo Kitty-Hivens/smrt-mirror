@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { fade } from 'svelte/transition';
   import { api, setUnauthorizedHandler } from './lib/api';
+  import { dur } from './lib/motion.svelte';
   import { t } from './lib/i18n.svelte';
   import { mirror } from './lib/mirror.svelte';
   import { route } from './lib/route.svelte';
@@ -60,8 +62,16 @@
 {#if me === undefined}
   <div class="boot"><span class="muted mono">{t('app.checkingSession')}</span></div>
 {:else if showLogin}
-  <Login onClose={() => (showLogin = false)} />
+  <!-- The whole surface is replaced here, and replaced is what it looked like:
+       on a dark page the cut from the panel to the sign-in card lands as a
+       flash. The backdrop is the same either way, so only what sits on it
+       fades, and the token zeroes it under reduced motion like every other
+       movement in the panel. -->
+  <div class="swap" in:fade={{ duration: dur('layer') }}>
+    <Login onClose={() => (showLogin = false)} />
+  </div>
 {:else}
+  <div class="swap" in:fade={{ duration: dur('layer') }}>
   <AppShell me={me ?? null} onSignIn={() => (showLogin = true)} onLogout={logout}>
     {#if route.thread != null && route.pack == null}
       <!-- A discussion with no editor under it: the catalog's way in, and the
@@ -107,6 +117,7 @@
       <PublicBrowse me={me ?? null} onSignIn={() => (showLogin = true)} />
     {/if}
   </AppShell>
+  </div>
 {/if}
 
 <DialogHost />
@@ -116,6 +127,10 @@
   .boot {
     display: grid;
     place-items: center;
+    height: 100%;
+  }
+  /* carries the shell's full height so the grid underneath is unchanged */
+  .swap {
     height: 100%;
   }
 </style>

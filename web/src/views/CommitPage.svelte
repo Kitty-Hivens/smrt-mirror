@@ -241,7 +241,8 @@
 <style>
   .page {
     padding: 4px 0 20px;
-    max-width: 1100px;
+    max-width: 1600px;
+    margin-inline: auto;
   }
   .top {
     margin-bottom: var(--space-3);

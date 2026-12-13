@@ -23,6 +23,22 @@ version section when a release is tagged.
 
 ### Fixed
 
+- Seven things the panel got wrong on a wide dark screen, found by running it
+  on one. Every page that is a list or a form now holds the same column the
+  pack's own page settled on and stands in the middle of the window, instead of
+  pinning a mod's name to one edge and its switch two thousand pixels away. The
+  registry's loader and game-version filters are chosen from what the index
+  actually holds rather than typed from memory, and a pack's game version offers
+  the snapshots behind a switch instead of hiding them with no way to ask. A mod
+  the build locks required shows a locked switch rather than a live one beside a
+  note saying the player cannot turn it off. The list of accounts holds its shape
+  while it loads, where it used to be one long rule across an empty page. The
+  catalog's empty state shows the mirror's mark in place of a grey square. Going
+  back to the registry puts the rows that were just there back at once instead of
+  reading them again and replaying their entrance. And the swap between the panel
+  and the sign-in page fades rather than cutting, which on a dark screen landed
+  as a flash.
+
 - The editor's dependency report shouted every heading in capitals, opened
   with mods carried by a connector, and showed a finding that stops the game in
   the same small amber text as one that is only for reference. It now reads in

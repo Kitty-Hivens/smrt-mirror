@@ -6,6 +6,7 @@
   import { nameOf } from '../lib/people';
   import type { UserRow } from '../lib/types';
   import Avatar from './Avatar.svelte';
+  import Skeleton from './ui/Skeleton.svelte';
 
   // low -> high; debug is the compat-authoring rung above admin (#39)
   const ROLES = ['member', 'admin', 'debug'] as const;
@@ -79,6 +80,12 @@
 
 <div class="view">
 
+  <!-- The shape of the list while it is being read. Without it the panel was an
+       empty bordered box for as long as the request took -- one long rule across
+       the page, and then rows appearing under it and shoving everything down. -->
+  {#if loading && users.length === 0}
+    <div class="panel ulist"><Skeleton rows={6} height={64} gap={0} shape="row" lead={32} /></div>
+  {:else}
   <div class="panel ulist">
     {#each users as u (u.github_uid)}
       <div class="urow">
@@ -125,6 +132,7 @@
       <div class="empty muted">{t('users.empty')}</div>
     {/if}
   </div>
+  {/if}
 </div>
 
 <style>

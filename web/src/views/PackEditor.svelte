@@ -369,11 +369,22 @@
     .minecraftVersions()
     .then((v) => (mcVersions = v))
     .catch(() => {});
-  /// What the picker offers: releases, newest first. Snapshots are in the list
-  /// the hint checks against but not in the offer -- there are eight hundred of
-  /// them and nobody builds a pack on one by picking it from a menu.
-  const mcReleases = $derived(
-    (mcVersions?.versions ?? []).filter((v) => v.version_type === 'release').map((v) => v.version),
+  /// What the picker offers: releases, newest first -- and the rest when asked
+  /// for. There are some eight hundred snapshots and nobody builds a pack on
+  /// one by scrolling past them, so they are behind a switch rather than in the
+  /// list; archival packs pinned to one are why the switch exists at all. The
+  /// field stays free text either way: a version released an hour ago has to be
+  /// typeable before any list has heard of it.
+  let mcSnapshots = $state(false);
+  const mcOffer = $derived(
+    (mcVersions?.versions ?? [])
+      .filter((v) => mcSnapshots || v.version_type === 'release')
+      .map((v) => v.version),
+  );
+  /// Whether the mirror's copy holds anything but releases. It always does, but
+  /// a list that failed to load must not offer a switch that reveals nothing.
+  const mcHasSnapshots = $derived(
+    (mcVersions?.versions ?? []).some((v) => v.version_type !== 'release'),
   );
   /// Said when the mirror has never heard of the version typed. Not an error:
   /// a version released an hour ago is exactly the case where the operator is
@@ -1541,10 +1552,18 @@
                  anything -- a snapshot, or a version released an hour ago that
                  the mirror has not heard of. Unknown is said, not refused. -->
             <Field label={t('pe.mcVersion')} error={say(requiredError(cfg.minecraft_version))}>
-              <input bind:value={cfg.minecraft_version} list="mc-versions" />
-              <datalist id="mc-versions">
-                {#each mcReleases as v (v)}<option value={v}></option>{/each}
-              </datalist>
+              <div class="mcfield">
+                <input bind:value={cfg.minecraft_version} list="mc-versions" />
+                <datalist id="mc-versions">
+                  {#each mcOffer as v (v)}<option value={v}></option>{/each}
+                </datalist>
+                {#if mcHasSnapshots}
+                  <label class="snap" title={t('pe.mcSnapshotsHint')}>
+                    <input type="checkbox" bind:checked={mcSnapshots} />
+                    {t('pe.mcSnapshots')}
+                  </label>
+                {/if}
+              </div>
             </Field>
             <Field label={t('pe.loaderName')}>
               <Select full bind:value={cfg.loader.name} options={loaderOptions} ariaLabel={t('pe.loaderName')} />
@@ -1972,6 +1991,15 @@
 {/if}
 
 <style>
+  /* The editor is a column, like the pack's own page: a row of fields stretched
+     across a 2560px window puts a mod's name at one edge and its switch at the
+     other, with a hand's width of nothing between them. The header is capped
+     with it so the tabs stand over the content they switch. */
+  .hd,
+  .body {
+    max-width: 1600px;
+    margin-inline: auto;
+  }
   .hd {
     display: flex;
     align-items: center;
@@ -2069,23 +2097,42 @@
     color: var(--ok);
     font-size: var(--fs-sm);
   }
+  /* Who touched what, a moment ago. It is an aside, so it is built like one:
+     one quiet line, the names in it carried by weight rather than by a pill
+     each. The pills read as controls, which is what made a passing note look
+     like a row of buttons nobody could press. */
   .touched {
     flex-basis: 100%;
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: var(--space-2) var(--space-3);
+    gap: 2px var(--space-3);
     font-size: var(--fs-sm);
+    color: var(--fg-faint);
     order: 99; /* under the title row, whatever else the header holds */
   }
   .touch {
-    padding: 1px 8px;
-    border: 1px solid var(--seam-bright);
-    border-radius: 999px;
     color: var(--fg-dim);
     /* arrives rather than blinks, and stands still under reduced motion --
        the duration token is zeroed there, like everything else */
     animation: row-in var(--dur-enter) var(--ease-out) backwards;
+  }
+  .touch + .touch::before {
+    content: '·';
+    margin-right: var(--space-3);
+    color: var(--fg-faint);
+  }
+  .mcfield {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .mcfield .snap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--fs-xs);
+    color: var(--fg-dim);
   }
   .javahint,
   .cardhint {
