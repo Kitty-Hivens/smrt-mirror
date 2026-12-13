@@ -103,7 +103,7 @@ function packFromPath(path: string): string | null {
   // A commit sits under the pack that declared it, so the pack is still open
   // behind it -- and an id written out unencoded (an older link) still resolves,
   // which is why this reads the commit form first rather than tightening the id.
-  const c = path.match(/^\/(?:packs|mypacks)\/(.+)\/(?:commit\/[^/]+|thread\/\d+)$/);
+  const c = path.match(/^\/(?:packs|mypacks)\/(.+)\/(?:commit\/[^/]+|thread\/\d+|commits)$/);
   if (c) return decodeURIComponent(c[1]);
   const m = path.match(/^\/(?:packs|mypacks)\/(.+)$/);
   return m ? decodeURIComponent(m[1]) : null;
@@ -115,6 +115,16 @@ function packFromPath(path: string): string | null {
 function commitFromPath(path: string): string | null {
   const m = path.match(/^\/(?:packs|mypacks)\/.+\/commit\/([^/]+)$/);
   return m ? decodeURIComponent(m[1]) : null;
+}
+
+/// Whether the pack's history is the page open, out of `/packs/<id>/commits`.
+///
+/// A list of checkpoints is a place for the same reason one checkpoint is: it
+/// is what somebody opens to answer "what happened to this pack", it is worth
+/// a link, and back leaves it. It was a floating dock, which meant it covered
+/// the commit page it led to and there was nowhere to send anyone.
+function historyFromPath(path: string): boolean {
+  return /^\/(?:packs|mypacks)\/.+\/commits$/.test(path);
 }
 
 /// The discussion being read, out of `/packs/<id>/thread/<n>` inside an editor,
@@ -177,6 +187,9 @@ let editPack = $state<string | null>(packFromPath(location.pathname));
 // The commit open over the editor. Same reasoning as the pack itself: it is a
 // location, so it survives a reload and can be linked to.
 let focusCommit = $state<string | null>(commitFromPath(location.pathname));
+// The pack's history, open over its editor. Same reasoning as the commit: a
+// place, so it survives a reload and can be handed to somebody.
+let atHistory = $state<boolean>(historyFromPath(location.pathname));
 let focusThread = $state<number | null>(threadFromPath(location.pathname));
 let focusCatalog = $state<string | null>(catalogFromPath(location.pathname));
 let modHint = $state<ModHint | null>(typeof history !== 'undefined' ? hintFromHistory() : null);
@@ -243,6 +256,7 @@ if (typeof window !== 'undefined') {
     }
     editPack = pack;
     focusCommit = commitFromPath(location.pathname);
+    atHistory = historyFromPath(location.pathname);
     focusThread = threadFromPath(location.pathname);
     focusCatalog = catalogFromPath(location.pathname);
     const mod = modFromPath(location.pathname);
@@ -284,6 +298,9 @@ export const href = {
   pack: (id: string, from: Section = section) => `/${from}/${encodeURIComponent(id)}`,
   commit: (id: string, commitId: string, from: Section = section) =>
     `/${from}/${encodeURIComponent(id)}/commit/${encodeURIComponent(commitId)}`,
+  /// A pack's history, the way a repository's commits have an address.
+  commits: (id: string, from: Section = section) =>
+    `/${from}/${encodeURIComponent(id)}/commits`,
   thread: (id: string, threadId: number, from: Section = section) =>
     `/${from}/${encodeURIComponent(id)}/thread/${threadId}`,
   /// A discussion with no editor under it -- what the catalog links to, and
@@ -331,6 +348,28 @@ export const route = {
   get commit(): string | null {
     return focusCommit;
   },
+  /// Whether the open pack's history is the page being read.
+  get history(): boolean {
+    return atHistory;
+  },
+  /// Open the pack's history, as a step back can undo.
+  openHistory(packId: string) {
+    editPack = packId;
+    focusCommit = null;
+    focusThread = null;
+    atHistory = true;
+    pushPath(href.commits(packId));
+  },
+  /// Leave it the way back does, falling back to the pack itself when this
+  /// session pushed nothing to go back to -- a shared link, or a reload.
+  closeHistory() {
+    if (historyFromPath(location.pathname) && pushed > 0) {
+      history.back();
+      return;
+    }
+    atHistory = false;
+    if (editPack !== null) pushPath(href.pack(editPack), true);
+  },
   /// The discussion open over the editor, or null.
   get thread(): number | null {
     return focusThread;
@@ -356,6 +395,7 @@ export const route = {
     focusMod = null;
     editPack = null;
     focusCommit = null;
+    atHistory = false;
     focusThread = null;
     section = 'browse';
     remember('browse');
@@ -381,6 +421,7 @@ export const route = {
     focusCatalog = null;
     editPack = null;
     focusCommit = null;
+    atHistory = false;
     focusThread = null;
     section = s;
     remember(s);
@@ -391,6 +432,7 @@ export const route = {
   openPack(id: string) {
     editPack = id;
     focusCommit = null;
+    atHistory = false;
     focusThread = null;
     pushPath(`/${section}/${encodeURIComponent(id)}`);
   },
@@ -407,6 +449,7 @@ export const route = {
     remember(s);
     editPack = id;
     focusCommit = null;
+    atHistory = false;
     focusThread = null;
     pushPath(href.pack(id, s));
   },
@@ -414,6 +457,7 @@ export const route = {
   /// the unsaved-changes guard are the one route.
   closePack() {
     focusCommit = null;
+    atHistory = false;
     if (packFromPath(location.pathname) && pushed > 0) {
       history.back();
       return;
@@ -426,6 +470,9 @@ export const route = {
   openCommit(packId: string, commitId: string) {
     editPack = packId;
     focusCommit = commitId;
+    // the history is where this was most likely opened from, and the commit
+    // takes its place rather than opening over it
+    atHistory = false;
     pushPath(href.commit(packId, commitId));
   },
   /// Leave a commit the same way back does, so both routes are one route.
@@ -433,6 +480,7 @@ export const route = {
   openThread(packId: string, threadId: number) {
     editPack = packId;
     focusCommit = null;
+    atHistory = false;
     focusThread = threadId;
     pushPath(href.thread(packId, threadId));
   },
@@ -441,6 +489,7 @@ export const route = {
   readThread(threadId: number) {
     editPack = null;
     focusCommit = null;
+    atHistory = false;
     focusMod = null;
     focusThread = threadId;
     pushPath(href.discussion(threadId));
@@ -464,6 +513,7 @@ export const route = {
     // Nothing of ours behind it -- a shared link, or a reload. Going back would
     // leave the panel, so the pack it belongs to takes its place instead.
     focusCommit = null;
+    atHistory = false;
     if (editPack !== null) pushPath(href.pack(editPack), true);
   },
   /// Register what to ask before an open editor is left; `null` clears it. The

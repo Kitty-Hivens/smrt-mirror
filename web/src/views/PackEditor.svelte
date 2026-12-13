@@ -29,7 +29,7 @@
   } from '../lib/types';
   import BuildConsole from './BuildConsole.svelte';
   import CommitPage from './CommitPage.svelte';
-  import PackLog from './PackLog.svelte';
+  import PackCommits from './PackCommits.svelte';
   import PackAccess from './PackAccess.svelte';
   import PackThreads from './PackThreads.svelte';
   import ThreadPage from './ThreadPage.svelte';
@@ -221,15 +221,17 @@
     })();
   });
 
-  // What has been checkpointed, held here rather than in the build console: it
-  // is consulted while working on something else, so it opens as a dock over
-  // whatever tab is up (ADR 0005) and the console it used to live in is not
-  // mounted on most of them.
+  // What has been checkpointed. Held here rather than in the view that draws
+  // it: the build console reads how far the working state has moved off the
+  // history, the history tab lists it, and a commit page can move it, so the
+  // one read serves all three.
   let log = $state<CommitLogEntry[]>([]);
   let logNext = $state<string | null>(null);
   let logFailed = $state(false);
   let logBusy = $state(false);
-  let logOpen = $state(false);
+  // the first page has not landed yet, which is not the same as a pack that
+  // has never declared a checkpoint
+  let logLoading = $state(true);
   // Which read of the log is the current one. A page fetched against an older
   // cursor must not be appended to a list that has since been replaced -- the
   // paging is keyset, so the row the stale cursor started after is no longer
@@ -248,6 +250,8 @@
       // an unread history and a pack that never declared one look identical
       // from an empty list, and only one of them is worth acting on
       logFailed = true;
+    } finally {
+      if (generation === logGeneration) logLoading = false;
     }
   }
 
@@ -1357,10 +1361,29 @@
     { value: 'config', label: t('pe.tab.config') },
     { value: 'branding', label: t('pe.tab.branding') },
     { value: 'graph', label: t('pe.tab.graph') },
+    { value: 'history', label: t('pe.tab.history') },
     { value: 'build', label: t('pe.tab.build') },
     { value: 'threads', label: t('pe.tab.threads') },
     { value: 'access', label: t('pe.tab.access') },
   ]);
+
+  /// Which tab the strip shows. The history is a place with an address of its
+  /// own, so what is on screen is the route's answer rather than this
+  /// component's -- a link to it has to land on it, and back has to leave it.
+  /// A commit is read under the history it belongs to, so the strip says so
+  /// rather than leaving whatever tab was last open looking current.
+  const shownTab = $derived(route.history || route.commit ? 'history' : tab);
+
+  function selectTab(value: string) {
+    if (value === 'history') {
+      route.openHistory(packId);
+      return;
+    }
+    // leaving the history is leaving a page, so it goes back out of it rather
+    // than leaving its address on a tab that is no longer it
+    if (route.history) route.closeHistory();
+    tab = value as Tab;
+  }
 </script>
 
 <!-- The editor arrives rather than being present. `|global` is load-bearing:
@@ -1387,7 +1410,7 @@
        onto a second row: six of them plus a revert picker outgrow a narrow
        window, and Preview and Close are what the header is for. -->
   <div class="tabs">
-    <TabStrip value={tab} tabs={tabItems} ariaLabel={t('pe.edit')} onChange={(v) => (tab = v as Tab)} />
+    <TabStrip value={shownTab} tabs={tabItems} ariaLabel={t('pe.edit')} onChange={selectTab} />
   </div>
   <!-- One group, pinned right: a wrapping header must move the actions
        together, not strand Close on a row of its own. -->
@@ -1428,9 +1451,6 @@
       <button class="sm danger" onclick={resolveConflict}>{t('pe.conflictResolve')}</button>
     {/if}
     {#if !loading && cfg}
-      <button class="pv" class:active={logOpen} onclick={() => (logOpen = !logOpen)}>
-        {t('hist.title')}
-      </button>
       <button class="pv" class:active={previewOpen} onclick={() => (previewOpen = !previewOpen)}>
         {previewOpen ? t('pe.hidePreview') : t('pe.preview')}
       </button>
@@ -1461,6 +1481,24 @@
           route.closeCommit();
         }}
         onChanged={() => (historyTick += 1)}
+      />
+    {:else if route.history}
+      <PackCommits
+        {packId}
+        {log}
+        loading={logLoading}
+        failed={logFailed}
+        hasMore={!!logNext}
+        loadingMore={logBusy}
+        busy={buildBusy}
+        {canEdit}
+        onMore={moreLog}
+        onChanged={() => (historyTick += 1)}
+        onBuildCommit={(id) => {
+          buildFrom = id;
+          tab = 'build';
+          route.closeHistory();
+        }}
       />
     {:else if tab === 'config'}
       {#if !cfg}
@@ -1875,35 +1913,6 @@
     {:else if reportTab === 'validate'}
       {@render validateReport()}
     {/if}
-  </FloatDock>
-{/if}
-
-{#if logOpen}
-  <!-- A tool, not a place: it opens over whatever is being worked on and the
-       editor underneath never reflows. Its own dock id, so it remembers where it
-       was left and can sit beside the report dock rather than fight it. -->
-  <FloatDock
-    id="pack-log"
-    title={t('hist.title')}
-    subtitle={packId}
-    width={560}
-    onClose={() => (logOpen = false)}
-  >
-    <PackLog
-      {packId}
-      {log}
-      busy={buildBusy}
-      hasMore={!!logNext}
-      failed={logFailed}
-      loadingMore={logBusy}
-      onMore={moreLog}
-      onChanged={() => (historyTick += 1)}
-      onBuildCommit={(id) => {
-        buildFrom = id;
-        tab = 'build';
-        logOpen = false;
-      }}
-    />
   </FloatDock>
 {/if}
 

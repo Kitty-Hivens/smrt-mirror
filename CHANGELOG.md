@@ -6,6 +6,21 @@ version section when a release is tagged.
 
 ## Unreleased
 
+### Changed
+
+- A pack's history is a page rather than a floating panel. It had an odd shape:
+  the list of checkpoints was a dock you kept out of the way, while a single
+  checkpoint was a page with an address, so opening one from the other left the
+  dock covering the page it had just led to, and there was no address to hand
+  anyone for the history itself. It is now a tab beside Config and Build, at
+  `/packs/<id>/commits`, with commits under the day they were declared, each
+  naming what was said, who said it, what shipped out of it, and nothing in
+  front of it. The commit it opens reads as one too: what was said in a card of
+  its own, the diff in another with the two readings as a switch above it, and
+  putting an old state back set apart from building from it rather than beside
+  it. A diff itself now has a summary, group bars and rows marked by what they
+  are, in place of a monospace list of plus signs. ADR 0005 records the move.
+
 ### Fixed
 
 - The editor's dependency report shouted every heading in capitals, opened

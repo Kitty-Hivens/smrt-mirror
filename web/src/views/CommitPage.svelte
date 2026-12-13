@@ -10,9 +10,10 @@
   import { changeWords, t } from '../lib/i18n.svelte';
   import Skeleton from './ui/Skeleton.svelte';
   import { dialogs } from '../lib/dialogs.svelte';
-  import { route } from '../lib/route.svelte';
+  import { href, plainClick, route } from '../lib/route.svelte';
   import { tally } from '../lib/changes';
   import ChangeList from './ChangeList.svelte';
+  import TabStrip from './ui/TabStrip.svelte';
   import type { CommitDiff, CommitLogEntry, ConfigChange } from '../lib/types';
 
   let {
@@ -135,6 +136,15 @@
 
   const short = (id: string) => id.slice(0, 8);
 
+  /// Out of the commit the way back does, so the address and the control agree.
+  /// It carries the history's own href, so a middle click opens the list in a
+  /// tab rather than nothing.
+  function back(e: MouseEvent) {
+    if (!plainClick(e)) return;
+    e.preventDefault();
+    route.closeCommit();
+  }
+
   function when(at: string): string {
     const d = new Date(at);
     return Number.isNaN(d.getTime()) ? at : d.toLocaleString();
@@ -143,69 +153,82 @@
 
 <div class="page">
   <div class="top">
-    <button class="link" onclick={() => route.closeCommit()}>&larr; {t('commit.back')}</button>
+    <a class="link" href={href.commits(packId)} onclick={back}>&larr; {t('commit.back')}</a>
   </div>
 
   {#if loading && !commit}
-    <Skeleton rows={1} height={64} />
-    <Skeleton rows={4} height={28} gap={4} />
+    <Skeleton rows={1} height={96} />
+    <Skeleton rows={5} height={30} gap={4} />
   {:else if failed && !commit}
     <p class="muted">{t('commit.unreadable')}</p>
   {:else if commit}
-    <header>
-      <h2>{subject}</h2>
-      {#if body}
-        <p class="body">{body}</p>
-      {/if}
-      <div class="meta muted">
-        <button class="idfull mono" title={commit.id} onclick={copyId}>{commit.id}</button>
-        <span>{commit.author}</span>
-        <span>{when(commit.at)}</span>
-        {#if commit.contributors.length > 1}
-          <span>{t('hist.with', { who: commit.contributors.slice(1).join(', ') })}</span>
+    <header class="panel head">
+      <div class="said">
+        <h2>{subject}</h2>
+        {#if body}
+          <p class="body">{body}</p>
         {/if}
       </div>
-      <div class="ships">
+      <div class="meta">
+        <span class="author">{commit.author}</span>
+        <span class="muted">{when(commit.at)}</span>
+        {#if commit.contributors.length > 1}
+          <span class="muted">{t('hist.with', { who: commit.contributors.slice(1).join(', ') })}</span>
+        {/if}
+        <span class="spacer"></span>
         {#if commit.builds.length}
-          <span class="built">{t('commit.builtAs', { versions: commit.builds.join(', ') })}</span>
+          <span class="built" title={t('hist.builtFrom')}>
+            {t('commit.builtAs', { versions: commit.builds.join(', ') })}
+          </span>
         {:else}
           <span class="muted">{t('hist.neverBuilt')}</span>
         {/if}
+        <button class="sha mono" title={commit.id} onclick={copyId}>{short(commit.id)}</button>
       </div>
     </header>
 
-    <div class="modes">
-      <button class:on={against === 'parent'} onclick={() => (against = 'parent')}>
-        {t('commit.recorded')}
-      </button>
-      <button class:on={against === 'live'} onclick={() => (against = 'live')}>
-        {t('commit.againstLive')}
-      </button>
-    </div>
-
-    {#if loading}
-      <Skeleton rows={4} height={28} gap={4} />
-    {:else if failed}
-      <p class="muted">{t('commit.diffUnreadable')}</p>
-    {:else if diff && diff.changes.length}
-      <p class="muted lead">
-        {against === 'live'
-          ? t('commit.leadLive', changeWords(counts))
-          : diff.from
-            ? t('commit.leadParent', { parent: short(diff.from) })
-            : t('commit.leadRoot')}
-      </p>
-      <ChangeList rows={diff.changes} {labels} />
-    {:else if diff}
-      <p class="muted">
-        {against === 'live' ? t('commit.sameAsLive') : t('commit.recordedNothing')}
-      </p>
-    {/if}
+    <section class="panel diff">
+      <div class="dhead">
+        <TabStrip
+          value={against}
+          variant="pill"
+          tabs={[
+            { value: 'parent', label: t('commit.recorded') },
+            { value: 'live', label: t('commit.againstLive') },
+          ]}
+          ariaLabel={t('commit.recorded')}
+          onChange={(v) => (against = v as 'parent' | 'live')}
+        />
+        {#if diff && diff.changes.length}
+          <span class="lead muted">
+            {against === 'live'
+              ? t('commit.leadLive', changeWords(counts))
+              : diff.from
+                ? t('commit.leadParent', { parent: short(diff.from) })
+                : t('commit.leadRoot')}
+          </span>
+        {/if}
+      </div>
+      <div class="dbody">
+        {#if loading}
+          <Skeleton rows={5} height={26} gap={4} />
+        {:else if failed}
+          <p class="muted">{t('commit.diffUnreadable')}</p>
+        {:else if diff && diff.changes.length}
+          <ChangeList rows={diff.changes} {labels} />
+        {:else if diff}
+          <p class="muted nothing">
+            {against === 'live' ? t('commit.sameAsLive') : t('commit.recordedNothing')}
+          </p>
+        {/if}
+      </div>
+    </section>
 
     <div class="acts">
-      <button onclick={() => onBuildCommit(commitId)} disabled={working || building}>
+      <button class="primary" onclick={() => onBuildCommit(commitId)} disabled={working || building}>
         {building ? t('bld.building') : t('commit.build')}
       </button>
+      <span class="spacer"></span>
       <button class="danger" onclick={restore} disabled={working || building}>
         {t('commit.restore')}
       </button>
@@ -216,85 +239,107 @@
 <style>
   .page {
     padding: 4px 0 20px;
-    max-width: 720px;
+    max-width: 1100px;
   }
   .top {
-    margin-bottom: 12px;
+    margin-bottom: var(--space-3);
   }
-  h2 {
-    margin: 0 0 6px;
-    font-size: var(--fs-lg, 1.1rem);
+  /* what was said, set apart from what it did */
+  .head {
+    padding: var(--space-4);
+  }
+  .said h2 {
+    margin: 0;
+    font-size: var(--fs-lg);
     overflow-wrap: anywhere;
   }
   .body {
-    margin: 0 0 8px;
+    margin: var(--space-2) 0 0;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+    color: var(--fg-dim);
+    font-size: var(--fs-md);
   }
   .meta {
     display: flex;
     flex-wrap: wrap;
-    gap: 12px;
-    align-items: baseline;
+    gap: var(--space-2) var(--space-3);
+    align-items: center;
+    margin-top: var(--space-3);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--seam);
     font-size: var(--fs-sm);
   }
-  .idfull {
-    background: none;
-    border: 0;
-    padding: 0;
-    font: inherit;
-    color: var(--fg-dim);
-    cursor: pointer;
-    overflow-wrap: anywhere;
-    text-align: left;
+  .meta .spacer {
+    flex: 1;
   }
-  .idfull:hover {
+  .author {
     color: var(--fg);
-  }
-  .ships {
-    margin-top: 6px;
-    font-size: var(--fs-sm);
   }
   .built {
-    color: var(--ok, var(--fg));
+    color: var(--ok);
     font-variant-numeric: tabular-nums;
   }
-  .modes {
-    display: flex;
-    gap: 4px;
-    margin: 16px 0 10px;
-  }
-  .modes button {
-    background: none;
-    border: 1px solid transparent;
-    padding: 2px 9px;
-    font: inherit;
-    font-size: var(--fs-sm);
+  .sha {
+    background: var(--panel-2);
+    border: 1px solid var(--seam);
+    border-radius: var(--radius-sm);
+    box-shadow: none;
+    padding: 3px 9px;
+    min-height: 0;
+    font-size: var(--fs-xs);
     color: var(--fg-dim);
-    cursor: pointer;
   }
-  .modes button.on {
-    border-color: var(--seam);
+  .sha:hover {
     color: var(--fg);
+    border-color: var(--seam-bright);
+  }
+  .diff {
+    margin-top: var(--space-4);
+    overflow: hidden;
+  }
+  .dhead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--seam);
+    background: var(--panel-2);
   }
   .lead {
     font-size: var(--fs-sm);
-    margin: 0 0 8px;
   }
+  .dbody {
+    padding: var(--space-3) var(--space-4) var(--space-4);
+  }
+  .nothing {
+    margin: 0;
+    font-size: var(--fs-md);
+  }
+  /* the two acts are not the same weight, so they do not sit side by side:
+     building from a checkpoint is the ordinary one, putting it back is not */
   .acts {
     display: flex;
-    gap: 10px;
-    margin-top: 18px;
+    align-items: center;
+    gap: var(--space-3);
+    margin-top: var(--space-4);
+  }
+  .acts .spacer {
+    flex: 1;
   }
   .danger {
-    color: var(--danger, var(--fg));
+    color: var(--danger);
+    border-color: color-mix(in srgb, var(--danger) 35%, transparent);
+    background: transparent;
   }
   .link {
-    background: none;
-    border: 0;
-    padding: 0;
     font: inherit;
-    color: var(--accent, var(--fg));
-    cursor: pointer;
+    font-size: var(--fs-sm);
+    color: var(--fg-dim);
+    text-decoration: none;
+  }
+  .link:hover {
+    color: var(--fg);
   }
 </style>
