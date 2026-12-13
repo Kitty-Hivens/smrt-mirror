@@ -6,6 +6,7 @@
   import type { CommitStatus, JobStatus } from '../lib/types';
   import JobLog from './JobLog.svelte';
   import PackHistory from './PackHistory.svelte';
+  import Section from './ui/Section.svelte';
   import Select from './ui/Select.svelte';
 
   let {
@@ -188,61 +189,71 @@
   }
 </script>
 
+<!-- Two acts, two cards. Declaring a checkpoint and publishing one are done in
+     the same breath and from the same sentence, which is why they share a tab,
+     but they are not one form: loose rows down the page gave no sign of where
+     one ended and the other began. -->
 <div class="bc">
-  <PackHistory
-    {packId}
-    {status}
-    {busy}
-    onChanged={historyMoved}
-    bind:working={historyBusy}
-    bind:message={commitMessage}
-    bind:body={commitBody}
-  />
-  <div class="bar">
-    <button class="primary" onclick={() => build()} disabled={busy || historyBusy}>
-      {busy ? t('bld.building') : needsCommit ? t('bld.commitAndBuild') : t('bld.build')}
-    </button>
-    <label class="ver">
-      {t('bld.version')}
-      <input class="mono" bind:value={packVersion} placeholder={t('bld.versionPlaceholder')} />
-    </label>
-    <div class="ver">
-      <span>{t('bld.channel')}</span>
-      <span class="chan">
-        <Select
-          full
-          value={channel}
-          options={CHANNELS}
-          ariaLabel={t('bld.channel')}
-          onChange={(v) => (channel = v as typeof channel)}
-        />
-      </span>
-    </div>
-  </div>
-  <div class="notes">
-    <div class="notes-h">
-      <span>{t('bld.changelog')}</span>
-      <div class="langs">
-        {#each TEXT_LANGUAGES as l (l)}
-          <button
-            class="lang"
-            class:on={noteLang === l}
-            onclick={() => (noteLang = l)}
-            title={notes[l]?.trim() ? t('bld.langWritten') : t('bld.langEmpty')}
-          >
-            {l}{notes[l]?.trim() ? '' : ' ·'}
-          </button>
-        {/each}
+  <Section title={t('bld.checkpoint')}>
+    <PackHistory
+      {packId}
+      {status}
+      {busy}
+      onChanged={historyMoved}
+      bind:working={historyBusy}
+      bind:message={commitMessage}
+      bind:body={commitBody}
+    />
+  </Section>
+
+  <Section title={t('bld.publish')}>
+    <div class="bar">
+      <button class="primary" onclick={() => build()} disabled={busy || historyBusy}>
+        {busy ? t('bld.building') : needsCommit ? t('bld.commitAndBuild') : t('bld.build')}
+      </button>
+      <label class="ver">
+        {t('bld.version')}
+        <input class="mono" bind:value={packVersion} placeholder={t('bld.versionPlaceholder')} />
+      </label>
+      <div class="ver">
+        <span>{t('bld.channel')}</span>
+        <span class="chan">
+          <Select
+            full
+            value={channel}
+            options={CHANNELS}
+            ariaLabel={t('bld.channel')}
+            onChange={(v) => (channel = v as typeof channel)}
+          />
+        </span>
       </div>
     </div>
-    {#each TEXT_LANGUAGES as l (l)}
-      {#if noteLang === l}
-        <textarea rows="3" bind:value={notes[l]} placeholder={t('bld.changelogPlaceholder')}
-        ></textarea>
-      {/if}
-    {/each}
-  </div>
-  <p class="muted hint">{t('bld.hint')}</p>
+    <div class="notes">
+      <div class="notes-h">
+        <span>{t('bld.changelog')}</span>
+        <div class="langs">
+          {#each TEXT_LANGUAGES as l (l)}
+            <button
+              class="lang"
+              class:on={noteLang === l}
+              onclick={() => (noteLang = l)}
+              title={notes[l]?.trim() ? t('bld.langWritten') : t('bld.langEmpty')}
+            >
+              {l}{notes[l]?.trim() ? '' : ' ·'}
+            </button>
+          {/each}
+        </div>
+      </div>
+      {#each TEXT_LANGUAGES as l (l)}
+        {#if noteLang === l}
+          <textarea rows="3" bind:value={notes[l]} placeholder={t('bld.changelogPlaceholder')}
+          ></textarea>
+        {/if}
+      {/each}
+    </div>
+    <p class="muted hint">{t('bld.hint')}</p>
+  </Section>
+
   {#if jobId}
     {#key jobId}
       <JobLog {jobId} onDone={finished} />
@@ -264,12 +275,18 @@
 
 <style>
   .bc {
-    padding: 4px 0;
+    padding: 4px 0 var(--space-5);
+    max-width: 1600px;
+    margin-inline: auto;
+  }
+  .bc :global(.section) {
+    margin-bottom: var(--space-4);
   }
   .bar {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-end;
-    gap: 14px;
+    gap: var(--space-3) var(--space-4);
   }
   .ver {
     display: flex;
@@ -291,8 +308,7 @@
     gap: 5px;
     font-size: var(--fs-sm);
     color: var(--fg-dim);
-    margin-top: 12px;
-    max-width: 640px;
+    margin-top: var(--space-4);
   }
   .notes-h {
     display: flex;
@@ -322,8 +338,8 @@
   }
   .hint {
     font-size: var(--fs-sm);
-    margin: 10px 0 14px;
-    max-width: 640px;
+    margin: var(--space-3) 0 0;
+    max-width: 78ch;
   }
   .gate {
     border: 1px solid var(--danger);

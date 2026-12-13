@@ -8,6 +8,36 @@ version section when a release is tagged.
 
 ### Changed
 
+- A pack's history is a page rather than a floating panel. It had an odd shape:
+  the list of checkpoints was a dock you kept out of the way, while a single
+  checkpoint was a page with an address, so opening one from the other left the
+  dock covering the page it had just led to, and there was no address to hand
+  anyone for the history itself. It is now a tab beside Config and Build, at
+  `/packs/<id>/commits`, with commits under the day they were declared, each
+  naming what was said, who said it, what shipped out of it, and nothing in
+  front of it. The commit it opens reads as one too: what was said in a card of
+  its own, the diff in another with the two readings as a switch above it, and
+  putting an old state back set apart from building from it rather than beside
+  it. A diff itself now has a summary, group bars and rows marked by what they
+  are, in place of a monospace list of plus signs. ADR 0005 records the move.
+
+### Fixed
+
+- Seven things the panel got wrong on a wide dark screen, found by running it
+  on one. Every page that is a list or a form now holds the same column the
+  pack's own page settled on and stands in the middle of the window, instead of
+  pinning a mod's name to one edge and its switch two thousand pixels away. The
+  registry's loader and game-version filters are chosen from what the index
+  actually holds rather than typed from memory, and a pack's game version offers
+  the snapshots behind a switch instead of hiding them with no way to ask. A mod
+  the build locks required shows a locked switch rather than a live one beside a
+  note saying the player cannot turn it off. The list of accounts holds its shape
+  while it loads, where it used to be one long rule across an empty page. The
+  catalog's empty state shows the mirror's mark in place of a grey square. Going
+  back to the registry puts the rows that were just there back at once instead of
+  reading them again and replaying their entrance. And the swap between the panel
+  and the sign-in page fades rather than cutting, which on a dark screen landed
+  as a flash.
 - A build spends far less time waiting and far less of the disk. Three things
   were in its way. A pending harvest sat out a 45-second quiet window before it
   even started, and a build waiting for a settled registry watched that timer

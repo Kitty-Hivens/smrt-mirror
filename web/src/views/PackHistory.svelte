@@ -5,9 +5,8 @@
   // It sits with the build rather than in a view of its own on purpose: a build
   // is made from a commit, so "what am I about to ship" and "what am I
   // checkpointing" are one question, and the same sentence serves both acts.
-  // The list of past checkpoints is a different question -- one consulted while
-  // working -- and lives in a dock of its own (PackLog). A commit itself is a
-  // place with an address, which is where the whole of one is read.
+  // The list of past checkpoints is a different question, and it is a place of
+  // its own: the history tab, which a commit opens out of.
   import { api } from '../lib/api';
   import { notifyFail, toasts } from '../lib/toasts.svelte';
   import { t } from '../lib/i18n.svelte';
@@ -143,28 +142,33 @@
     {/if}
   </div>
 
-  <ChangeList rows={changes} {labels} dense />
+  {#if changes.length}
+    <div class="what">
+      <ChangeList rows={changes} {labels} dense />
+    </div>
+  {/if}
 
   <div class="declare">
-    <div class="lines">
-      <input
-        bind:value={message}
-        placeholder={suggested || t('hist.messagePlaceholder')}
-        disabled={working || busy}
-        onkeydown={(e) => {
-          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) commit();
-        }}
-      />
-      <textarea
-        bind:value={body}
-        rows="2"
-        placeholder={t('hist.bodyPlaceholder')}
-        disabled={working || busy}
-        onkeydown={(e) => {
-          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) commit();
-        }}
-      ></textarea>
-    </div>
+    <input
+      bind:value={message}
+      placeholder={suggested || t('hist.messagePlaceholder')}
+      disabled={working || busy}
+      onkeydown={(e) => {
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) commit();
+      }}
+    />
+    <textarea
+      bind:value={body}
+      rows="2"
+      placeholder={t('hist.bodyPlaceholder')}
+      disabled={working || busy}
+      onkeydown={(e) => {
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) commit();
+      }}
+    ></textarea>
+    <!-- One row under the boxes rather than a column beside them: the offer to
+         take the suggestion belongs to the empty box it would fill, and off to
+         the side it stood in open space with nothing to attach it to. -->
     <div class="acts">
       <button onclick={commit} disabled={working || busy || !message.trim()}>
         {t('hist.commit')}
@@ -175,40 +179,31 @@
         </button>
       {/if}
     </div>
+    <p class="muted hint">{t('hist.hint')}</p>
   </div>
-  <p class="muted hint">{t('hist.hint')}</p>
-
 </div>
 
 <style>
-  .hist {
-    max-width: 640px;
-    margin-bottom: 18px;
-  }
   .state {
     display: flex;
-    gap: 10px;
+    gap: var(--space-3);
     align-items: baseline;
-    font-size: var(--fs-sm);
-    margin-bottom: 8px;
+    font-size: var(--fs-md);
   }
   .dirty {
-    color: var(--warn, var(--fg));
+    color: var(--warn);
   }
   .clean {
     color: var(--fg-dim);
   }
+  .what {
+    margin-top: var(--space-3);
+  }
   .declare {
     display: flex;
-    gap: 8px;
-    align-items: flex-start;
-    margin-top: 10px;
-  }
-  .lines {
-    display: flex;
     flex-direction: column;
-    gap: 5px;
-    flex: 1 1 auto;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
   }
   .declare input,
   .declare textarea {
@@ -220,33 +215,32 @@
   }
   .acts {
     display: flex;
-    flex-direction: column;
-    gap: 6px;
-    align-items: flex-start;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
   }
   .hint {
+    margin: 0;
     font-size: var(--fs-sm);
-    margin: 8px 0 0;
+    max-width: 78ch;
   }
   .link {
     background: none;
     border: 0;
+    box-shadow: none;
+    min-height: 0;
     padding: 0;
     font: inherit;
-    color: var(--accent, var(--fg));
+    font-size: var(--fs-sm);
+    color: var(--accent-strong);
     cursor: pointer;
+  }
+  .link:hover {
+    background: none;
+    text-decoration: underline;
   }
   .link:disabled {
     opacity: 0.5;
     cursor: default;
-  }
-  @container view (max-width: 560px) {
-    .declare {
-      flex-direction: column;
-    }
-    .acts {
-      flex-direction: row;
-      align-items: center;
-    }
   }
 </style>

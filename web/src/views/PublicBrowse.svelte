@@ -74,7 +74,9 @@
     </div>
   {:else if items.length === 0}
     <div class="emptystate">
-      <span class="mk" aria-hidden="true"></span>
+      <!-- The mirror's own mark. It was an empty rounded box, which on a dark
+           page is a grey square nobody can read a meaning into. -->
+      <img class="mk" src="/favicon.svg" alt="" aria-hidden="true" />
       <div class="etitle">
         {tab === 'community' ? t('browse.emptyCommunity') : t('browse.empty')}
       </div>
@@ -290,12 +292,12 @@
     padding: clamp(48px, 12vh, 120px) var(--space-4);
   }
   .emptystate .mk {
-    width: 34px;
-    height: 34px;
-    border-radius: 9px;
-    background: var(--panel-3);
-    border: 1px solid var(--seam);
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
     margin-bottom: var(--space-1);
+    /* present, not loud: the sentence under it is the thing to read */
+    opacity: 0.55;
   }
   .etitle {
     font-size: var(--fs-lg);

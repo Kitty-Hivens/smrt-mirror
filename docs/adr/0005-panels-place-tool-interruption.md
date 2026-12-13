@@ -98,3 +98,18 @@ of them in one session.
 
 **Replacing the native context menu everywhere.** Consistency of appearance is
 not worth the capabilities it removes, in a product served through a browser.
+
+## Amendments
+
+**A pack's history is a place** (2026-12-13). It was a tool, on the reading that
+a list of checkpoints is consulted while working somewhere else. In use it was
+not one. It is where the question "what happened to this pack" is answered, so
+it is opened to be read rather than held; it is what somebody links to when they
+ask which state a build came out of; and because a commit is already a place, the
+dock covered the very page it led to. It is now a tab of the editor with an
+address of its own, `/packs/<id>/commits`, and the commit opens out of it the way
+a file opens out of a listing.
+
+This is the "decided one at a time" clause being used, not an exception to it.
+The default stays tool: the resolve and validate reports are still held while the
+form underneath is edited, which is the case the dock was built for.

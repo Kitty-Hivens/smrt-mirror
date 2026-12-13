@@ -1,3 +1,24 @@
+<script module lang="ts">
+  // What the last visit to this section was looking at.
+  //
+  // The panel is one page, so leaving a section and coming back used to throw
+  // the listing away and read it again from nothing: six placeholder rows, then
+  // sixty real ones animating in, then the page settling into a different
+  // height than it had a moment ago. The rows a moment old are a true answer,
+  // so they go back up at once and the re-read happens behind them.
+  //
+  // Module scope on purpose: it outlives the component, and it is dropped the
+  // moment the tab is closed, which is the right lifetime for a cache of what
+  // somebody was just looking at.
+  let remembered: {
+    mods: ModSummary[];
+    more: string | null;
+    q: string;
+    loaderF: string;
+    mcF: string;
+  } | null = null;
+</script>
+
 <script lang="ts">
   import { api, ApiError } from '../lib/api';
   import { settle, stagger, unroll } from '../lib/motion.svelte';
@@ -9,7 +30,9 @@
   import { isDebug, isOperator } from '../lib/roles';
   import { fileProvenance } from '../lib/provenance';
   import type {
+    GraphSlice,
     JarDiff,
+    MinecraftVersions,
     ModSummary,
     ReleaseRow,
     SourceDecl,
@@ -19,6 +42,7 @@
   import ModIcon from './ModIcon.svelte';
   import IdentityDialog, { type IdentityTarget } from './IdentityDialog.svelte';
   import DropZone from './ui/DropZone.svelte';
+  import Select from './ui/Select.svelte';
   import Skeleton from './ui/Skeleton.svelte';
 
   // A member reads the registry -- search, the faceted list, a mod's releases and
@@ -32,20 +56,74 @@
   let canDebug = $state(false);
   let canOperate = $state(false);
 
-  let mods = $state<ModSummary[]>([]);
+  let mods = $state<ModSummary[]>(remembered?.mods ?? []);
   let unassigned = $state<UnassignedJar[]>([]);
   let removed = $state<string[]>([]);
   let loading = $state(true);
-  let q = $state('');
+  let q = $state(remembered?.q ?? '');
   // The index only grows, and every row carries an icon and its facets, so the
   // browser reads it a page at a time rather than laying the whole mirror out on
   // each open. The two facet inputs narrow the same query server-side, the way
   // the mirror picker already filters.
   const PAGE = 60;
-  let loaderF = $state('');
-  let mcF = $state('');
+  let loaderF = $state(remembered?.loaderF ?? '');
+  let mcF = $state(remembered?.mcF ?? '');
+
+  // ── what the two facets may be ──
+  //
+  // The worlds the registry actually holds, rather than every loader and every
+  // game version that has ever existed: a facet offering something the index
+  // has nothing for is a filter that can only empty the list.
+  let slices = $state<GraphSlice[]>([]);
+  // The upstream version list, for the one thing the slices cannot say: which
+  // of those game versions is a snapshot. Best-effort -- without it every
+  // version reads as a release, which is what the facet did before.
+  let mcMeta = $state<MinecraftVersions | null>(null);
+  let showSnapshots = $state(false);
+
+  // Whether this mount started from what the last visit left behind. Drives
+  // the one thing that must not replay: the rows' entrance.
+  const seeded = remembered !== null;
+
+  const ANY = (label: string) => ({ value: '', label });
+
+  const loaderOptions = $derived([
+    ANY(t('mm.anyLoader')),
+    ...[...new Set(slices.map((s) => s.loader))]
+      .filter(Boolean)
+      .sort()
+      .map((l) => ({ value: l, label: l })),
+  ]);
+
+  /// Newest first, in the order upstream lists them; a version upstream has
+  /// never heard of goes last rather than being dropped.
+  const mcOrder = $derived.by(() => {
+    const order = new Map<string, number>();
+    (mcMeta?.versions ?? []).forEach((v, i) => order.set(v.version, i));
+    return order;
+  });
+  const isSnapshot = (v: string) =>
+    (mcMeta?.versions ?? []).some((x) => x.version === v && x.version_type !== 'release');
+  const mcHeld = $derived([...new Set(slices.map((s) => s.mc_version))].filter(Boolean));
+  const snapshotsExist = $derived(mcHeld.some(isSnapshot));
+  const mcOptions = $derived([
+    ANY(t('mm.anyMc')),
+    ...mcHeld
+      .filter((v) => showSnapshots || !isSnapshot(v))
+      .sort((a, b) => (mcOrder.get(a) ?? 1e9) - (mcOrder.get(b) ?? 1e9))
+      .map((v) => ({ value: v, label: isSnapshot(v) ? t('mm.mcSnapshot', { v }) : v })),
+  ]);
+
+  // A snapshot chosen and then hidden again would keep narrowing the list with
+  // nothing on screen saying so.
+  $effect(() => {
+    if (!showSnapshots && mcF && isSnapshot(mcF)) {
+      mcF = '';
+      onSearch();
+    }
+  });
   // the address of the next page, or null once the index runs out
-  let more = $state<string | null>(null);
+  let more = $state<string | null>(remembered?.more ?? null);
 
   // the expanded mod and its lazily-loaded releases
   // More than one mod may be open: comparing two mods' builds is the reason to
@@ -110,6 +188,7 @@
       if (mine === generation) {
         loading = false;
         stale = false;
+        remembered = { mods, more, q, loaderF, mcF };
       }
     }
   }
@@ -123,6 +202,16 @@
       // an identity read failure just leaves the read-only view; load() surfaces
       // any real error
     }
+    // The facets, in parallel with the first page and never blocking it: a
+    // filter nobody has touched yet is worth less than the list itself.
+    void api
+      .graphSlices()
+      .then((s) => (slices = s))
+      .catch(() => {});
+    void api
+      .minecraftVersions()
+      .then((v) => (mcMeta = v))
+      .catch(() => {});
     await load();
   }
   init();
@@ -156,6 +245,7 @@
       if (mine !== generation) return;
       mods = [...mods, ...page.rows];
       more = page.next;
+      remembered = { mods, more, q, loaderF, mcF };
     } catch (e) {
       if (mine !== generation) return;
       notifyFail(e);
@@ -440,10 +530,46 @@
     </section>
   {/if}
 
+  <!-- The two facets are chosen, not typed. They used to be free text, which
+       asked the reader to know how this mirror spells a loader and which game
+       versions it holds anything for -- and a typo simply emptied the list with
+       no word about why. What is offered is what the index actually has. -->
   <div class="filters">
     <input class="grow" bind:value={q} oninput={onSearch} placeholder={t('mm.search')} aria-label={t('mm.search')} />
-    <input class="sm" bind:value={loaderF} oninput={onSearch} placeholder={t('mirror.loader')} aria-label={t('mirror.loader')} />
-    <input class="sm" bind:value={mcF} oninput={onSearch} placeholder={t('mirror.mc')} aria-label={t('mirror.mc')} />
+    <span class="facetsel">
+      <Select
+        compact
+        full
+        value={loaderF}
+        options={loaderOptions}
+        placeholder={t('mirror.loader')}
+        ariaLabel={t('mirror.loader')}
+        onChange={(v) => {
+          loaderF = v;
+          onSearch();
+        }}
+      />
+    </span>
+    <span class="facetsel mcsel">
+      <Select
+        compact
+        full
+        value={mcF}
+        options={mcOptions}
+        placeholder={t('mirror.mc')}
+        ariaLabel={t('mirror.mc')}
+        onChange={(v) => {
+          mcF = v;
+          onSearch();
+        }}
+      />
+    </span>
+    {#if snapshotsExist}
+      <label class="snap" title={t('mm.snapshotsHint')}>
+        <input type="checkbox" bind:checked={showSnapshots} />
+        {t('mm.snapshots')}
+      </label>
+    {/if}
   </div>
 
   <!-- The first read showed nothing at all: an empty panel, which reads as a
@@ -455,7 +581,16 @@
   {:else}
   <div class="panel modlist" class:stale={stale || (loading && mods.length > 0)}>
     {#each mods as m, i (m.mod_id)}
-      <div class="mod row-in" class:open={isOpen(m.mod_id)} use:stagger={i} animate:settle>
+      <!-- Rows that were already on screen a moment ago do not arrive again:
+           the entrance is for a listing being read for the first time, and
+           replaying it on every visit is what made the section flicker. -->
+      <div
+        class="mod"
+        class:row-in={!seeded}
+        class:open={isOpen(m.mod_id)}
+        use:stagger={seeded ? 0 : i}
+        animate:settle
+      >
         <div
           class="modrow"
           role="button"
@@ -650,6 +785,12 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
+    /* The same column the pack's page uses. Unbounded, a row put the mod's name
+       at the left edge and its version count two and a half thousand pixels
+       away, with nothing in between for the eye to cross. */
+    max-width: 1600px;
+    margin-inline: auto;
+    width: 100%;
   }
   .err {
     color: var(--danger);
@@ -702,14 +843,29 @@
   }
   .filters {
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: var(--space-2);
-    max-width: 640px;
+    max-width: 900px;
   }
   .filters .grow {
-    flex: 1;
+    flex: 1 1 260px;
+    min-width: 0;
   }
-  .filters .sm {
-    width: 110px;
+  .facetsel {
+    display: flex;
+    width: 150px;
+  }
+  .facetsel.mcsel {
+    width: 170px;
+  }
+  .snap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--fs-sm);
+    color: var(--fg-dim);
+    white-space: nowrap;
   }
   .more {
     align-self: center;

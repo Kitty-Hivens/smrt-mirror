@@ -29,7 +29,7 @@
   } from '../lib/types';
   import BuildConsole from './BuildConsole.svelte';
   import CommitPage from './CommitPage.svelte';
-  import PackLog from './PackLog.svelte';
+  import PackCommits from './PackCommits.svelte';
   import PackAccess from './PackAccess.svelte';
   import PackThreads from './PackThreads.svelte';
   import ThreadPage from './ThreadPage.svelte';
@@ -221,15 +221,17 @@
     })();
   });
 
-  // What has been checkpointed, held here rather than in the build console: it
-  // is consulted while working on something else, so it opens as a dock over
-  // whatever tab is up (ADR 0005) and the console it used to live in is not
-  // mounted on most of them.
+  // What has been checkpointed. Held here rather than in the view that draws
+  // it: the build console reads how far the working state has moved off the
+  // history, the history tab lists it, and a commit page can move it, so the
+  // one read serves all three.
   let log = $state<CommitLogEntry[]>([]);
   let logNext = $state<string | null>(null);
   let logFailed = $state(false);
   let logBusy = $state(false);
-  let logOpen = $state(false);
+  // the first page has not landed yet, which is not the same as a pack that
+  // has never declared a checkpoint
+  let logLoading = $state(true);
   // Which read of the log is the current one. A page fetched against an older
   // cursor must not be appended to a list that has since been replaced -- the
   // paging is keyset, so the row the stale cursor started after is no longer
@@ -248,6 +250,8 @@
       // an unread history and a pack that never declared one look identical
       // from an empty list, and only one of them is worth acting on
       logFailed = true;
+    } finally {
+      if (generation === logGeneration) logLoading = false;
     }
   }
 
@@ -365,11 +369,22 @@
     .minecraftVersions()
     .then((v) => (mcVersions = v))
     .catch(() => {});
-  /// What the picker offers: releases, newest first. Snapshots are in the list
-  /// the hint checks against but not in the offer -- there are eight hundred of
-  /// them and nobody builds a pack on one by picking it from a menu.
-  const mcReleases = $derived(
-    (mcVersions?.versions ?? []).filter((v) => v.version_type === 'release').map((v) => v.version),
+  /// What the picker offers: releases, newest first -- and the rest when asked
+  /// for. There are some eight hundred snapshots and nobody builds a pack on
+  /// one by scrolling past them, so they are behind a switch rather than in the
+  /// list; archival packs pinned to one are why the switch exists at all. The
+  /// field stays free text either way: a version released an hour ago has to be
+  /// typeable before any list has heard of it.
+  let mcSnapshots = $state(false);
+  const mcOffer = $derived(
+    (mcVersions?.versions ?? [])
+      .filter((v) => mcSnapshots || v.version_type === 'release')
+      .map((v) => v.version),
+  );
+  /// Whether the mirror's copy holds anything but releases. It always does, but
+  /// a list that failed to load must not offer a switch that reveals nothing.
+  const mcHasSnapshots = $derived(
+    (mcVersions?.versions ?? []).some((v) => v.version_type !== 'release'),
   );
   /// Said when the mirror has never heard of the version typed. Not an error:
   /// a version released an hour ago is exactly the case where the operator is
@@ -1357,10 +1372,29 @@
     { value: 'config', label: t('pe.tab.config') },
     { value: 'branding', label: t('pe.tab.branding') },
     { value: 'graph', label: t('pe.tab.graph') },
+    { value: 'history', label: t('pe.tab.history') },
     { value: 'build', label: t('pe.tab.build') },
     { value: 'threads', label: t('pe.tab.threads') },
     { value: 'access', label: t('pe.tab.access') },
   ]);
+
+  /// Which tab the strip shows. The history is a place with an address of its
+  /// own, so what is on screen is the route's answer rather than this
+  /// component's -- a link to it has to land on it, and back has to leave it.
+  /// A commit is read under the history it belongs to, so the strip says so
+  /// rather than leaving whatever tab was last open looking current.
+  const shownTab = $derived(route.history || route.commit ? 'history' : tab);
+
+  function selectTab(value: string) {
+    if (value === 'history') {
+      route.openHistory(packId);
+      return;
+    }
+    // leaving the history is leaving a page, so it goes back out of it rather
+    // than leaving its address on a tab that is no longer it
+    if (route.history) route.closeHistory();
+    tab = value as Tab;
+  }
 </script>
 
 <!-- The editor arrives rather than being present. `|global` is load-bearing:
@@ -1387,7 +1421,7 @@
        onto a second row: six of them plus a revert picker outgrow a narrow
        window, and Preview and Close are what the header is for. -->
   <div class="tabs">
-    <TabStrip value={tab} tabs={tabItems} ariaLabel={t('pe.edit')} onChange={(v) => (tab = v as Tab)} />
+    <TabStrip value={shownTab} tabs={tabItems} ariaLabel={t('pe.edit')} onChange={selectTab} />
   </div>
   <!-- One group, pinned right: a wrapping header must move the actions
        together, not strand Close on a row of its own. -->
@@ -1428,9 +1462,6 @@
       <button class="sm danger" onclick={resolveConflict}>{t('pe.conflictResolve')}</button>
     {/if}
     {#if !loading && cfg}
-      <button class="pv" class:active={logOpen} onclick={() => (logOpen = !logOpen)}>
-        {t('hist.title')}
-      </button>
       <button class="pv" class:active={previewOpen} onclick={() => (previewOpen = !previewOpen)}>
         {previewOpen ? t('pe.hidePreview') : t('pe.preview')}
       </button>
@@ -1461,6 +1492,24 @@
           route.closeCommit();
         }}
         onChanged={() => (historyTick += 1)}
+      />
+    {:else if route.history}
+      <PackCommits
+        {packId}
+        {log}
+        loading={logLoading}
+        failed={logFailed}
+        hasMore={!!logNext}
+        loadingMore={logBusy}
+        busy={buildBusy}
+        {canEdit}
+        onMore={moreLog}
+        onChanged={() => (historyTick += 1)}
+        onBuildCommit={(id) => {
+          buildFrom = id;
+          tab = 'build';
+          route.closeHistory();
+        }}
       />
     {:else if tab === 'config'}
       {#if !cfg}
@@ -1503,10 +1552,18 @@
                  anything -- a snapshot, or a version released an hour ago that
                  the mirror has not heard of. Unknown is said, not refused. -->
             <Field label={t('pe.mcVersion')} error={say(requiredError(cfg.minecraft_version))}>
-              <input bind:value={cfg.minecraft_version} list="mc-versions" />
-              <datalist id="mc-versions">
-                {#each mcReleases as v (v)}<option value={v}></option>{/each}
-              </datalist>
+              <div class="mcfield">
+                <input bind:value={cfg.minecraft_version} list="mc-versions" />
+                <datalist id="mc-versions">
+                  {#each mcOffer as v (v)}<option value={v}></option>{/each}
+                </datalist>
+                {#if mcHasSnapshots}
+                  <label class="snap" title={t('pe.mcSnapshotsHint')}>
+                    <input type="checkbox" bind:checked={mcSnapshots} />
+                    {t('pe.mcSnapshots')}
+                  </label>
+                {/if}
+              </div>
             </Field>
             <Field label={t('pe.loaderName')}>
               <Select full bind:value={cfg.loader.name} options={loaderOptions} ariaLabel={t('pe.loaderName')} />
@@ -1878,35 +1935,6 @@
   </FloatDock>
 {/if}
 
-{#if logOpen}
-  <!-- A tool, not a place: it opens over whatever is being worked on and the
-       editor underneath never reflows. Its own dock id, so it remembers where it
-       was left and can sit beside the report dock rather than fight it. -->
-  <FloatDock
-    id="pack-log"
-    title={t('hist.title')}
-    subtitle={packId}
-    width={560}
-    onClose={() => (logOpen = false)}
-  >
-    <PackLog
-      {packId}
-      {log}
-      busy={buildBusy}
-      hasMore={!!logNext}
-      failed={logFailed}
-      loadingMore={logBusy}
-      onMore={moreLog}
-      onChanged={() => (historyTick += 1)}
-      onBuildCommit={(id) => {
-        buildFrom = id;
-        tab = 'build';
-        logOpen = false;
-      }}
-    />
-  </FloatDock>
-{/if}
-
 {#if pick?.src === 'search' && cfg}
   <ModPicker
     {packId}
@@ -1963,6 +1991,15 @@
 {/if}
 
 <style>
+  /* The editor is a column, like the pack's own page: a row of fields stretched
+     across a 2560px window puts a mod's name at one edge and its switch at the
+     other, with a hand's width of nothing between them. The header is capped
+     with it so the tabs stand over the content they switch. */
+  .hd,
+  .body {
+    max-width: 1600px;
+    margin-inline: auto;
+  }
   .hd {
     display: flex;
     align-items: center;
@@ -2060,23 +2097,42 @@
     color: var(--ok);
     font-size: var(--fs-sm);
   }
+  /* Who touched what, a moment ago. It is an aside, so it is built like one:
+     one quiet line, the names in it carried by weight rather than by a pill
+     each. The pills read as controls, which is what made a passing note look
+     like a row of buttons nobody could press. */
   .touched {
     flex-basis: 100%;
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: var(--space-2) var(--space-3);
+    gap: 2px var(--space-3);
     font-size: var(--fs-sm);
+    color: var(--fg-faint);
     order: 99; /* under the title row, whatever else the header holds */
   }
   .touch {
-    padding: 1px 8px;
-    border: 1px solid var(--seam-bright);
-    border-radius: 999px;
     color: var(--fg-dim);
     /* arrives rather than blinks, and stands still under reduced motion --
        the duration token is zeroed there, like everything else */
     animation: row-in var(--dur-enter) var(--ease-out) backwards;
+  }
+  .touch + .touch::before {
+    content: '·';
+    margin-right: var(--space-3);
+    color: var(--fg-faint);
+  }
+  .mcfield {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .mcfield .snap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--fs-xs);
+    color: var(--fg-dim);
   }
   .javahint,
   .cardhint {

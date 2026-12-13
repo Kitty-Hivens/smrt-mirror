@@ -59,9 +59,9 @@
 {#if rows.length}
   <div class="changes" class:dense>
     <div class="tally">
-      {#if counts.add}<span class="add" title={t('chg.added')}>+{counts.add}</span>{/if}
-      {#if counts.remove}<span class="remove" title={t('chg.removed')}>-{counts.remove}</span>{/if}
-      {#if counts.change}<span class="change" title={t('chg.changed')}>~{counts.change}</span>{/if}
+      {#if counts.add}<span class="pill add" title={t('chg.added')}>+{counts.add}</span>{/if}
+      {#if counts.remove}<span class="pill remove" title={t('chg.removed')}>&minus;{counts.remove}</span>{/if}
+      {#if counts.change}<span class="pill change" title={t('chg.changed')}>~{counts.change}</span>{/if}
     </div>
 
     {#each grouped as g (g.group)}
@@ -116,74 +116,112 @@
     max-height: 190px;
     overflow-y: auto;
   }
+  /* The summary reads before the list does, so it is chips rather than three
+     small numbers in a row: how much arrived, left and moved is the first
+     question anybody asks of a diff. */
   .tally {
     display: flex;
-    gap: 10px;
-    margin-bottom: 6px;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
     font-variant-numeric: tabular-nums;
   }
-  .tally .add {
-    color: var(--ok, var(--fg));
+  .pill {
+    padding: 1px 9px;
+    border-radius: 999px;
+    font-size: var(--fs-xs);
+    font-weight: 650;
   }
-  .tally .remove {
-    color: var(--danger, var(--fg));
+  .pill.add {
+    background: var(--ok-soft);
+    color: var(--ok);
   }
-  .tally .change {
+  .pill.remove {
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+  .pill.change {
+    background: var(--panel-3);
     color: var(--fg-dim);
   }
-  section {
-    margin-bottom: 6px;
+  section + section {
+    margin-top: var(--space-3);
   }
+  /* a bar, so a group of forty rows is bounded by something rather than
+     trailing off into the next heading */
   .head {
     display: flex;
     align-items: baseline;
     gap: 7px;
     width: 100%;
-    background: none;
-    border: 0;
-    padding: 2px 0;
+    background: var(--panel-2);
+    border: 1px solid var(--seam);
+    border-radius: var(--radius-sm);
+    box-shadow: none;
+    min-height: 0;
+    padding: 4px 10px;
     font: inherit;
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
     color: var(--fg-dim);
     cursor: pointer;
     text-align: left;
   }
-  .head:hover .name {
+  .head:hover {
     color: var(--fg);
   }
   .caret {
     display: inline-block;
-    transition: transform var(--dur-fast, 120ms) var(--ease-out, ease);
+    transition: transform var(--dur-state) var(--ease-out);
     transform: rotate(90deg);
   }
   .caret.folded {
     transform: rotate(0deg);
   }
   .n {
-    font-variant-numeric: tabular-nums;
+    margin-left: auto;
+    font-family: var(--mono);
+    font-weight: 500;
+    letter-spacing: 0;
+    color: var(--fg-faint);
   }
   ul {
     list-style: none;
     margin: 0;
-    padding: 0 0 0 14px;
+    padding: 0;
   }
   li {
     display: flex;
-    gap: 8px;
+    gap: var(--space-2);
     align-items: baseline;
-    padding: 1px 0;
+    padding: 3px 10px 3px 8px;
+    border-left: 2px solid transparent;
+  }
+  li:hover {
+    background: var(--panel-2);
+  }
+  li.add {
+    border-left-color: color-mix(in srgb, var(--ok) 55%, transparent);
+  }
+  li.remove {
+    border-left-color: color-mix(in srgb, var(--danger) 55%, transparent);
   }
   .sign {
     width: 1ch;
-    color: var(--fg-dim);
+    flex: none;
+    font-family: var(--mono);
+    color: var(--fg-faint);
   }
   li.add .sign {
-    color: var(--ok, var(--fg));
+    color: var(--ok);
   }
   li.remove .sign {
-    color: var(--danger, var(--fg));
+    color: var(--danger);
   }
   .what {
     overflow-wrap: anywhere;
+    color: var(--fg);
   }
   .aspect,
   .move {
