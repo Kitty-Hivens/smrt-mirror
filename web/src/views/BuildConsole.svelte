@@ -37,14 +37,34 @@
   // commit box shows. The list of past commits is the editor's, because it is
   // consulted from tabs this console is not on.
   let status = $state<CommitStatus | null>(null);
+  // Which read is the current one. Two reads in flight do not land in the order
+  // they were sent, and the later answer is not always the newer: without this
+  // an older count settles on screen, which is how a tab with four mods added
+  // to it says that nothing has changed since the last commit.
+  let statusGeneration = 0;
 
-  async function refreshHistory() {
+  /// Where the history stands, read. Says nothing to anyone: this is the
+  /// console catching up, not the history moving.
+  ///
+  /// Keeping the two apart is load-bearing. Announcing every read made the
+  /// editor bump `historyTick`, which this effect is subscribed to, which read
+  /// again: one open Build tab sent some three hundred and seventy requests a
+  /// second, for as long as it was open.
+  async function readStatus() {
+    const generation = ++statusGeneration;
     try {
-      status = await api.commitStatus(packId);
+      const s = await api.commitStatus(packId);
+      if (generation === statusGeneration) status = s;
     } catch {
       // a pack with no history yet answers nothing useful; the console still
       // works and says so rather than pretending the pack has none
     }
+  }
+
+  /// The history moved here -- somebody committed, restored or published. Read
+  /// again, and tell the editor, which holds the log.
+  async function historyMoved() {
+    await readStatus();
     onHistoryMoved();
   }
 
@@ -52,7 +72,7 @@
     // re-read when the pack changes, and when anyone in the pack commits
     void packId;
     void historyTick;
-    void refreshHistory();
+    void readStatus();
   });
 
   // A build asked for from a commit page: the console is where a build happens,
@@ -118,7 +138,7 @@
         await api.commit(packId, rest ? `${subject}\n\n${rest}` : subject);
         commitMessage = '';
         commitBody = '';
-        await refreshHistory();
+        await historyMoved();
       } catch (e) {
         notifyFail(e);
         busy = false;
@@ -158,7 +178,7 @@
     busy = false;
     // A build that landed published a commit's state; the history view says
     // which, so it is re-read rather than left showing the state before.
-    void refreshHistory();
+    void historyMoved();
     if (jobStatus !== 'failed' || !jobId) return;
     try {
       blocked = (await api.jobStatus(jobId)).blocked ?? [];
@@ -173,7 +193,7 @@
     {packId}
     {status}
     {busy}
-    onChanged={refreshHistory}
+    onChanged={historyMoved}
     bind:working={historyBusy}
     bind:message={commitMessage}
     bind:body={commitBody}

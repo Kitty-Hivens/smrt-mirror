@@ -8,6 +8,16 @@ version section when a release is tagged.
 
 ### Fixed
 
+- An open Build tab read the pack's history without stopping. Every read
+  announced itself to the editor, the editor counted that as the history having
+  moved, and the move started the next read: one tab sent about three hundred
+  and seventy requests a second to the mirror for as long as it was open, which
+  is also why the activity line never went out. With two hundred answers a
+  second landing in no particular order, the count on screen was whichever
+  arrived last, so a tab with four mods added to it could say that nothing had
+  changed since the last commit. A read now says nothing, only a commit, a
+  restore or a published build does, and an answer overtaken by a newer one is
+  dropped.
 - The editor's dependency report shouted every heading in capitals, opened
   with mods carried by a connector, and showed a finding that stops the game in
   the same small amber text as one that is only for reference. It now reads in
