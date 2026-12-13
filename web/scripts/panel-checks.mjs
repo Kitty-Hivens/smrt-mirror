@@ -25,6 +25,7 @@ import { inLanguage } from '../src/lib/cardtext.ts';
 import { TEXT_LANGUAGES, languagesFor } from '../src/lib/languages.ts';
 import { diffManifests } from '../src/lib/diff.ts';
 import { resolve } from '../src/lib/message.ts';
+import { createWire, SHOW_AFTER, MIN_VISIBLE } from '../src/lib/wire.ts';
 import { en } from '../src/lib/locales/en.ts';
 import { ru } from '../src/lib/locales/ru.ts';
 
@@ -576,6 +577,101 @@ check('the offered list holds what old packs need', [8, 11, 16, 17, 21].every((v
     resolve(ru['commit.leadLive'], 'ru', words({ add: 1, remove: 2, change: 5 })));
 }
 
+
+// ── when the activity wire is drawn ─────────────────────────────────────────
+//
+// Bound straight to "is anything in flight" the wire reported that the panel
+// was in use rather than that it was waiting: a cached read, a keystroke in a
+// filter and a row's icon each lit a travelling hairline for a few frames, so
+// the line flickered continuously while somebody worked. Driven here on a
+// clock of its own, because the behaviour is entirely about time.
+{
+  let now = 0;
+  const timers = new Map();
+  let next = 1;
+  const clock = {
+    now: () => now,
+    after: (ms, fn) => {
+      const id = next++;
+      timers.set(id, { at: now + ms, fn });
+      return id;
+    },
+    cancel: (id) => timers.delete(id),
+  };
+  /// Move time forward, firing what falls due in order.
+  const tick = (ms) => {
+    const until = now + ms;
+    for (;;) {
+      const due = [...timers.entries()]
+        .filter(([, t]) => t.at <= until)
+        .sort((a, b) => a[1].at - b[1].at)[0];
+      if (!due) break;
+      const [id, t] = due;
+      timers.delete(id);
+      now = t.at;
+      t.fn();
+    }
+    now = until;
+  };
+
+  let lit = false;
+  const wire = createWire((v) => (lit = v), clock);
+
+  // the everyday request: answered before the threshold, so nothing is drawn
+  wire.begin();
+  tick(80);
+  wire.end();
+  tick(1000);
+  check('a request answered quickly never draws the wire', lit === false);
+
+  // a real wait: drawn, and held after it finishes rather than blinking out
+  wire.begin();
+  tick(SHOW_AFTER + 10);
+  check('a wait past the threshold draws it', lit === true);
+  wire.end();
+  tick(10);
+  check('and it is still there the moment the wait ends', lit === true);
+  tick(MIN_VISIBLE);
+  check('then it goes', lit === false);
+
+  // a burst of short requests is one wait, not a strobe
+  let drawn = 0;
+  const burst = createWire((v) => {
+    if (v) drawn++;
+  }, clock);
+  for (let i = 0; i < 12; i++) {
+    burst.begin();
+    tick(40);
+    burst.end();
+    tick(10);
+  }
+  tick(1000);
+  check('twelve quick requests draw it no times', drawn === 0, `drawn ${drawn}`);
+
+  // overlapping work: the first to finish must not declare the panel idle
+  wire.begin();
+  wire.begin();
+  tick(SHOW_AFTER + 10);
+  wire.end();
+  tick(MIN_VISIBLE + 10);
+  check('one of two finishing leaves the wire lit', lit === true);
+  wire.end();
+  tick(MIN_VISIBLE + 10);
+  check('and the last one takes it away', lit === false);
+
+  // work arriving while the wire is being held open keeps it, rather than
+  // letting it go dark for a frame and come back
+  wire.begin();
+  tick(SHOW_AFTER + 10);
+  wire.end();
+  tick(50);
+  wire.begin();
+  tick(MIN_VISIBLE + 100);
+  check('work arriving during the hold keeps the wire lit', lit === true);
+  wire.end();
+  tick(MIN_VISIBLE + 10);
+  check('nothing is left in flight at the end', wire.inflight === 0 && lit === false);
+}
 
 console.log(failures ? `\n${failures} failed` : '\nall good');
 process.exit(failures ? 1 : 0);

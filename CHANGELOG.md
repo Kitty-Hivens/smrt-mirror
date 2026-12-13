@@ -36,6 +36,14 @@ version section when a release is tagged.
   changed since the last commit. A read now says nothing, only a commit, a
   restore or a published build does, and an answer overtaken by a newer one is
   dropped.
+- The activity line under the top bar reported that the panel was in use rather
+  than that it was waiting for anything: it was drawn for every request, and a
+  cached read, a keystroke in a filter and a row's icon are each a few frames of
+  a travelling hairline. It now waits a quarter of a second before appearing,
+  the same threshold a placeholder already waits out, and stays for a moment
+  once it has, so work that crosses that line by a hair does not light it and
+  take it away in the same glance. A walk through every section and every tab of
+  the editor drew it once, where each of those reads used to.
 - The editor's dependency report shouted every heading in capitals, opened
   with mods carried by a connector, and showed a finding that stops the game in
   the same small amber text as one that is only for reference. It now reads in
