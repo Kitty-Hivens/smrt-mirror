@@ -10,7 +10,7 @@
   // what was said, who said it, and what shipped out of it.
   import { api } from '../lib/api';
   import { notifyFail, toasts } from '../lib/toasts.svelte';
-  import { changeWords, t } from '../lib/i18n.svelte';
+  import { changeWords, i18n, t } from '../lib/i18n.svelte';
   import { dialogs } from '../lib/dialogs.svelte';
   import { href, plainClick, route } from '../lib/route.svelte';
   import { tally } from '../lib/changes';
@@ -55,7 +55,13 @@
   /// The commits under the day they were declared, newest first. The day is
   /// the reader's own: a checkpoint belongs to the afternoon somebody made it,
   /// not to a UTC date nobody is in.
+  ///
+  /// Written in the language the panel is being read in rather than the one the
+  /// browser is set to. Those are not the same thing here -- the panel has a
+  /// switch of its own -- and a Russian page headed "December 13, 2026" is the
+  /// kind of seam that says nobody looked.
   const days = $derived.by(() => {
+    const locale = i18n.locale;
     const out: { key: string; label: string; rows: CommitLogEntry[] }[] = [];
     for (const c of log) {
       const at = new Date(c.at);
@@ -67,7 +73,7 @@
           key,
           label: Number.isNaN(at.getTime())
             ? c.at
-            : at.toLocaleDateString(undefined, {
+            : at.toLocaleDateString(locale, {
                 year: 'numeric',
                 month: 'long',
                 day: 'numeric',
@@ -84,7 +90,7 @@
     const d = new Date(value);
     return Number.isNaN(d.getTime())
       ? value
-      : d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+      : d.toLocaleTimeString(i18n.locale, { hour: '2-digit', minute: '2-digit' });
   }
 
   const subject = (message: string) => message.split('\n')[0];

@@ -7,7 +7,7 @@
   // and the link is the answer to "which state is 0.1.31?".
   import { api } from '../lib/api';
   import { notifyFail, toasts } from '../lib/toasts.svelte';
-  import { changeWords, t } from '../lib/i18n.svelte';
+  import { changeWords, i18n, t } from '../lib/i18n.svelte';
   import Skeleton from './ui/Skeleton.svelte';
   import { dialogs } from '../lib/dialogs.svelte';
   import { href, plainClick, route } from '../lib/route.svelte';
@@ -147,7 +147,9 @@
 
   function when(at: string): string {
     const d = new Date(at);
-    return Number.isNaN(d.getTime()) ? at : d.toLocaleString();
+    // the panel's language, not the browser's: the two disagree here, and the
+    // page around this line is written in the first
+    return Number.isNaN(d.getTime()) ? at : d.toLocaleString(i18n.locale);
   }
 </script>
 
