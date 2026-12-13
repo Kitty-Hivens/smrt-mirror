@@ -100,6 +100,28 @@ impl HarvestScheduler {
         self.wake.notify_one();
     }
 
+    /// Bring a harvest that is only waiting for its quiet window forward to now.
+    ///
+    /// For a caller that is about to wait the harvest out. The window exists so
+    /// a burst of writes collapses into one run, and nothing about that is
+    /// served by making somebody watch the timer and then the run: a build that
+    /// has to wait for a settled registry waited up to the whole window before
+    /// the work it is waiting for had even started.
+    ///
+    /// Does nothing while a harvest is running -- asking then would leave a
+    /// poke behind it and the caller would wait out two runs instead of one --
+    /// and nothing when no harvest is pending. The check and the request are
+    /// made under the status lock, so a run starting in between cannot turn
+    /// this into that second poke.
+    pub fn harvest_pending_now(&self) {
+        let status = self.status.lock().expect("harvest status mutex");
+        if status.running || !self.dirty.load(Ordering::SeqCst) {
+            return;
+        }
+        self.force_now.store(true, Ordering::SeqCst);
+        self.wake.notify_one();
+    }
+
     /// A snapshot of the harvester's state for the status endpoint.
     pub fn status(&self) -> HarvestStatus {
         self.status.lock().expect("harvest status mutex").clone()
@@ -243,5 +265,35 @@ mod tests {
         assert!(s.is_unsettled(), "a running harvest is unsettled");
         s.status.lock().unwrap().running = false;
         assert!(s.await_settled(Duration::from_millis(50)).await);
+    }
+
+    // A build waits the harvest out, so a harvest that is only waiting for its
+    // quiet window is brought forward: otherwise the build watches the timer
+    // and then the run. One already running is left alone -- asking then would
+    // leave a poke behind it, and the build would wait out two runs.
+    #[tokio::test]
+    async fn a_pending_harvest_is_brought_forward_and_a_running_one_is_not() {
+        let s = bare();
+        s.harvest_pending_now();
+        assert!(
+            !s.force_now.load(Ordering::SeqCst),
+            "nothing is pending, so there is nothing to bring forward"
+        );
+
+        s.poke();
+        s.harvest_pending_now();
+        assert!(
+            s.force_now.load(Ordering::SeqCst),
+            "a pending harvest skips the quiet window"
+        );
+
+        s.force_now.store(false, Ordering::SeqCst);
+        s.dirty.store(true, Ordering::SeqCst);
+        s.status.lock().unwrap().running = true;
+        s.harvest_pending_now();
+        assert!(
+            !s.force_now.load(Ordering::SeqCst),
+            "a run already going is waited out rather than followed by another"
+        );
     }
 }

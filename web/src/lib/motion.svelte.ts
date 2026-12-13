@@ -9,33 +9,32 @@ import { fade, fly, slide } from 'svelte/transition';
 import type { TransitionConfig } from 'svelte/transition';
 import { flip } from 'svelte/animate';
 import type { FlipParams } from 'svelte/animate';
+import { createWire } from './wire';
 
-/// Requests currently in flight, for the shell's activity wire. A counter
-/// rather than a boolean: overlapping requests must not have the first one to
-/// finish declare the app idle.
+/// Whether the shell draws its activity wire. Every request in the panel passes
+/// through `begin` and `end`; when the wire is drawn for them is `wire.ts`,
+/// which counts what is in flight and holds the line back until a wait is worth
+/// reporting.
 ///
-/// The count itself is a plain variable and only `busy` is reactive, which is
-/// not a detail. Every request passes through here, including requests started
-/// inside an `$effect`; if the counter were `$state`, incrementing it would
-/// both read and write reactive state inside that effect, so the effect would
-/// depend on its own side effect and re-run forever. That is not theoretical --
-/// the shell's one-shot health fetch turned into an unbounded request loop the
-/// moment this was reactive. Writing `busy` without reading it creates no such
-/// dependency.
-let inflight = 0;
+/// Only this flag is reactive, and that is not a detail. Requests start inside
+/// `$effect`s; if the count were `$state`, incrementing it would both read and
+/// write reactive state inside that effect, so the effect would depend on its
+/// own side effect and re-run forever. That is not theoretical -- the shell's
+/// one-shot health fetch turned into an unbounded request loop the moment this
+/// was reactive. Writing `busy` without reading it creates no such dependency,
+/// and the count lives in a plain module where no rune can reach it.
 let busy = $state(false);
+const wire = createWire((lit) => (busy = lit));
 
 export const activity = {
   get busy(): boolean {
     return busy;
   },
   begin() {
-    inflight++;
-    busy = true;
+    wire.begin();
   },
   end() {
-    inflight = Math.max(0, inflight - 1);
-    busy = inflight > 0;
+    wire.end();
   },
 };
 

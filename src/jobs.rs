@@ -7,8 +7,8 @@
 use crate::accounts::{Accounts, Identity};
 use crate::authoring::curseforge::CurseForge;
 use crate::authoring::{
-    self, BootstrapArgs, HarvestScheduler, Modrinth, build_manifest, enrich_from_mcmod_info, gate,
-    infer_requires_from_mcmod_info, make_pack_summary,
+    self, BootstrapArgs, HarvestScheduler, Modrinth, build_manifest, enrich_and_infer, gate,
+    make_pack_summary,
 };
 use crate::config::Config;
 use crate::domain::{PackManifest, PackSummary, VersionChannel};
@@ -297,10 +297,21 @@ impl JobRegistry {
             if let Some(h) = &harvest
                 && h.is_unsettled()
             {
+                // A harvest that is only waiting out its quiet window is
+                // brought forward: the window is there to collapse a burst of
+                // writes into one run, and a build sitting through the timer
+                // and then the run waits twice for one answer.
+                h.harvest_pending_now();
                 handle.line("waiting for the registry harvest to settle");
+                let waited = std::time::Instant::now();
                 if !h.await_settled(std::time::Duration::from_secs(300)).await {
                     handle
                         .line("harvest still busy after 5 minutes; building against current state");
+                } else {
+                    handle.line(format!(
+                        "harvest settled after {:.1}s",
+                        waited.elapsed().as_secs_f32()
+                    ));
                 }
             }
             match run_build(
@@ -400,18 +411,16 @@ async fn run_build(
 
     // Enrichment passes run on a transient copy of the config: fill display
     // metadata from each cache jar's mcmod.info, then infer the requires graph.
+    // Both read the same thing out of the same jars, so they read it once.
     //
-    // Off the pool: both open and unzip every cache jar the pack names, which is
-    // hundreds of blocking file reads on a large pack. Run inline they would
-    // hold a runtime worker for the whole pass, and a mirror serving jars has
-    // few of those.
+    // Off the pool: it opens every cache jar the pack names, which is hundreds
+    // of blocking file reads on a large pack. Run inline they would hold a
+    // runtime worker for the whole pass, and a mirror serving jars has few of
+    // those.
     job.line("running enrichment passes (enrich-mcmod / infer-requires)");
     let root = storage.root().to_path_buf();
     cfg = tokio::task::spawn_blocking(move || {
-        enrich_from_mcmod_info(&mut cfg, &root)
-            .map_err(|e| format!("enrich-mcmod failed: {e:#}"))?;
-        infer_requires_from_mcmod_info(&mut cfg, &root)
-            .map_err(|e| format!("infer-requires failed: {e:#}"))?;
+        enrich_and_infer(&mut cfg, &root).map_err(|e| format!("enrichment failed: {e:#}"))?;
         Ok::<_, String>(cfg)
     })
     .await

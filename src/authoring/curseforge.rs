@@ -249,6 +249,71 @@ impl CurseForge {
     }
 }
 
+impl CurseForge {
+    /// Many files by id, in one request. What a build needs when a pack pins a
+    /// stack of CurseForge files: asked one at a time it is a round trip per
+    /// mod, and a pack of two hundred spends minutes of a build waiting for
+    /// answers that fit in a single call.
+    ///
+    /// Keyed by the pair the answer itself names, so a caller matching its own
+    /// pin against the map catches a file that belongs to another project by
+    /// finding nothing. An id CurseForge does not know is simply absent.
+    pub async fn files_by_ids(&self, file_ids: &[i64]) -> Result<HashMap<(i64, i64), FileInfo>> {
+        let mut out = HashMap::new();
+        if file_ids.is_empty() {
+            return Ok(out);
+        }
+        for chunk in file_ids.chunks(BATCH_SIZE) {
+            let resp = self
+                .http
+                .post(format!("{}/v1/mods/files", self.base))
+                .header("x-api-key", &self.key)
+                .header(reqwest::header::ACCEPT, "application/json")
+                .timeout(METADATA_TIMEOUT)
+                .json(&FilesRequest { file_ids: chunk })
+                .send()
+                .await
+                .context("curseforge files post")?;
+            let status = resp.status();
+            if !status.is_success() {
+                let body = resp.text().await.unwrap_or_default();
+                return Err(anyhow!("curseforge files HTTP {status}: {body}"));
+            }
+            let parsed: FileListResponse = resp.json().await.context("decode curseforge files")?;
+            for f in parsed.data {
+                out.insert(
+                    (f.mod_id, f.id),
+                    FileInfo {
+                        project_id: f.mod_id,
+                        file_id: f.id,
+                        display_name: f.display_name,
+                        file_name: f.file_name,
+                        size_bytes: f.file_length,
+                        sha1: f
+                            .hashes
+                            .into_iter()
+                            .find(|h| h.algo == 1)
+                            .map(|h| h.value.to_ascii_lowercase()),
+                        download_url: f.download_url,
+                    },
+                );
+            }
+        }
+        Ok(out)
+    }
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FilesRequest<'a> {
+    file_ids: &'a [i64],
+}
+
+#[derive(Deserialize)]
+struct FileListResponse {
+    data: Vec<FileData>,
+}
+
 /// One file of a project as a version listing shows it: enough to name it,
 /// date it, say which channel it is on and what it runs on.
 #[derive(Debug, Clone, PartialEq, Eq)]

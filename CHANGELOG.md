@@ -38,7 +38,42 @@ version section when a release is tagged.
   reading them again and replaying their entrance. And the swap between the panel
   and the sign-in page fades rather than cutting, which on a dark screen landed
   as a flash.
+- A build spends far less time waiting and far less of the disk. Three things
+  were in its way. A pending harvest sat out a 45-second quiet window before it
+  even started, and a build waiting for a settled registry watched that timer
+  and then the run: a harvest that is only waiting for its window is now
+  brought forward, and one already running is waited out as before. The two
+  enrichment passes each opened and read every cache jar in full to reach a
+  kilobyte of `mcmod.info`, three readings of every jar per build: they now
+  share one reading, and it seeks to the entry instead of reading the file. And
+  every pin was resolved with a request of its own, where both publishers
+  answer about a hundred at a time. On a 120-jar pack a build behind a pending
+  harvest went from 52 to 11 seconds, a build with nothing to wait for from
+  0.29 to 0.17, and the bytes read per build from 1.4 GiB to 2 MiB. The batch
+  lookups are best-effort: a publisher that will not answer one leaves every
+  row to resolve on its own, with the same errors and the same registry
+  fallback as before.
 
+### Fixed
+
+- An open Build tab read the pack's history without stopping. Every read
+  announced itself to the editor, the editor counted that as the history having
+  moved, and the move started the next read: one tab sent about three hundred
+  and seventy requests a second to the mirror for as long as it was open, which
+  is also why the activity line never went out. With two hundred answers a
+  second landing in no particular order, the count on screen was whichever
+  arrived last, so a tab with four mods added to it could say that nothing had
+  changed since the last commit. A read now says nothing, only a commit, a
+  restore or a published build does, and an answer overtaken by a newer one is
+  dropped.
+- The activity line under the top bar reported that the panel was in use rather
+  than that it was waiting for anything: it was drawn for every request, and a
+  cached read, a keystroke in a filter and a row's icon are each a few frames of
+  a travelling hairline. It now waits a quarter of a second before appearing,
+  the same threshold a placeholder already waits out, and stays for a moment
+  once it has, so work that crosses that line by a hair does not light it and
+  take it away in the same glance. A walk through every section and every tab of
+  the editor drew it once, where each of those reads used to.
 - The editor's dependency report shouted every heading in capitals, opened
   with mods carried by a connector, and showed a finding that stops the game in
   the same small amber text as one that is only for reference. It now reads in
