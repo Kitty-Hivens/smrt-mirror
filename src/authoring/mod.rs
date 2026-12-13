@@ -47,7 +47,8 @@ pub use configdiff::{
     whole_config,
 };
 pub use curator::{
-    McModInfo, enrich_from_mcmod_info, infer_requires_from_mcmod_info, jar_icon, read_mcmod_info,
+    McModInfo, enrich_and_infer, enrich_from_mcmod_info, infer_requires_from_mcmod_info, jar_icon,
+    read_mcmod_info,
 };
 pub use depscope::scope_modrinth_deps;
 pub use harvest_sched::{HarvestScheduler, HarvestStatus};

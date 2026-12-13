@@ -3,7 +3,7 @@
 //! the cache/static read-write-URL helpers the build and bootstrap passes
 //! share. Internal to the authoring layer.
 
-use super::curseforge::CurseForge;
+use super::curseforge::{CurseForge, FileInfo};
 use super::modrinth::{Modrinth, Version as MrVersion};
 use crate::domain::{AssetEntry, DeclaredAsset, DeclaredMod, ModEntry, Source, SourceDecl};
 use crate::registry::{Registry, queries};
@@ -40,6 +40,53 @@ impl ModrinthCache {
         self.inner.lock().await.insert(key, v.clone());
         Ok(v)
     }
+
+    /// Put a version in before anybody asks for it. Keyed by the project the
+    /// version itself names, so a pin naming another project misses and is
+    /// resolved on its own -- where the mismatch is reported rather than
+    /// papered over.
+    pub(super) async fn seed(&self, version: MrVersion) {
+        self.inner
+            .lock()
+            .await
+            .insert((version.project_id.clone(), version.id.clone()), version);
+    }
+}
+
+/// The CurseForge half of the same idea: a pinned file, remembered for the
+/// build that is resolving it.
+#[derive(Default)]
+pub(super) struct CurseForgeCache {
+    inner: tokio::sync::Mutex<HashMap<(i64, i64), FileInfo>>,
+}
+
+impl CurseForgeCache {
+    pub(super) async fn get_or_fetch(
+        &self,
+        cf: &CurseForge,
+        project_id: i64,
+        file_id: i64,
+    ) -> Result<FileInfo> {
+        if let Some(f) = self.inner.lock().await.get(&(project_id, file_id)) {
+            return Ok(f.clone());
+        }
+        let f = cf.file(project_id, file_id).await?;
+        self.inner
+            .lock()
+            .await
+            .insert((project_id, file_id), f.clone());
+        Ok(f)
+    }
+
+    /// Keyed by the project the answer itself names, so a pin whose project and
+    /// file disagree misses and goes to [`CurseForge::file`], which is where
+    /// that disagreement is caught.
+    pub(super) async fn seed(&self, file: FileInfo) {
+        self.inner
+            .lock()
+            .await
+            .insert((file.project_id, file.file_id), file);
+    }
 }
 
 /// The publishers a build may have to ask, in one parameter.
@@ -51,6 +98,7 @@ pub(super) struct Upstream<'a> {
     pub modrinth: &'a Modrinth,
     pub modrinth_cache: &'a ModrinthCache,
     pub curseforge: Option<&'a CurseForge>,
+    pub curseforge_cache: &'a CurseForgeCache,
 }
 
 pub(super) async fn resolve_mod(
@@ -145,8 +193,9 @@ pub(super) async fn resolve_mod(
                     decl.filename
                 );
             };
-            let info = cf
-                .file(*project_id, *file_id)
+            let info = up
+                .curseforge_cache
+                .get_or_fetch(cf, *project_id, *file_id)
                 .await
                 .with_context(|| format!("resolving CurseForge mod {}", decl.filename))?;
 
@@ -523,6 +572,7 @@ mod tests {
                 modrinth: &modrinth,
                 modrinth_cache: &ModrinthCache::default(),
                 curseforge: cf,
+                curseforge_cache: &CurseForgeCache::default(),
             },
             &r,
             &mut fell_back,
@@ -674,6 +724,7 @@ mod tests {
                 modrinth: &modrinth,
                 modrinth_cache: &ModrinthCache::default(),
                 curseforge: None,
+                curseforge_cache: &CurseForgeCache::default(),
             },
             &r,
             &mut fell_back,
@@ -705,6 +756,7 @@ mod tests {
                 modrinth: &modrinth,
                 modrinth_cache: &ModrinthCache::default(),
                 curseforge: None,
+                curseforge_cache: &CurseForgeCache::default(),
             },
             &r,
             &mut fell_back,
