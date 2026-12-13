@@ -4,7 +4,9 @@
 
 use super::curseforge::CurseForge;
 use super::modrinth::Modrinth;
-use super::sources::{ModrinthCache, Upstream, resolve_asset, resolve_mod, sha1_hex};
+use super::sources::{
+    CurseForgeCache, ModrinthCache, Upstream, resolve_asset, resolve_mod, sha1_hex,
+};
 use crate::domain::{
     AssetEntry, Display, EnvSupport, JavaSpec, LoaderSpec, MatchPolicy, MinecraftSpec, ModEntry,
     ModEnv, PackConfig, PackManifest, PackSummary, PresenceClass, SCHEMA_VERSION, SideClass,
@@ -76,6 +78,21 @@ pub async fn build_manifest(
     // the icon lookups it has already made, and a per-build client would throw
     // both away on every build.
     let modrinth_cache = ModrinthCache::default();
+    let curseforge_cache = CurseForgeCache::default();
+    // Both publishers answer about many pins in one call, and a pack is a list
+    // of pins. Asked one at a time -- which is what resolving row by row does --
+    // a pack of two hundred spends two hundred round trips waiting, and the
+    // waiting is the build. Best-effort: a batch that fails leaves the caches
+    // empty and every row resolves on its own, exactly as it did before, so
+    // nothing here can turn a working build into a failing one.
+    prefetch_pins(
+        cfg,
+        modrinth,
+        &modrinth_cache,
+        curseforge,
+        &curseforge_cache,
+    )
+    .await;
 
     // Every source is resolved before anything is reported. Stopping at the
     // first failure meant a config with three dead pins reported one, you fixed
@@ -96,6 +113,7 @@ pub async fn build_manifest(
                 modrinth,
                 modrinth_cache: &modrinth_cache,
                 curseforge,
+                curseforge_cache: &curseforge_cache,
             },
             registry,
             &mut fell_back,
@@ -171,6 +189,81 @@ pub async fn build_manifest(
             assets: asset_entries,
         },
     })
+}
+
+/// Ask each publisher about every pin this pack names, in as few calls as the
+/// publisher allows, and put the answers where the per-row resolve looks.
+///
+/// Nothing here can fail the build. A publisher that refuses the batch, or
+/// answers something unexpected, leaves the cache without that pin, and the row
+/// is then resolved on its own -- with the same error reporting, the same
+/// registry fallback for Modrinth, and the same project/file agreement check
+/// for CurseForge. The whole pass is therefore an optimisation and never a
+/// second path through which a pin could be accepted.
+async fn prefetch_pins(
+    cfg: &PackConfig,
+    modrinth: &Modrinth,
+    modrinth_cache: &ModrinthCache,
+    curseforge: Option<&CurseForge>,
+    curseforge_cache: &CurseForgeCache,
+) {
+    // Assets are pinned the same way mods are, and they are read in the same
+    // build, so they are asked for together.
+    let mut version_ids: Vec<String> = Vec::new();
+    let mut file_ids: Vec<i64> = Vec::new();
+    let mut sources = cfg.mods.iter().map(|m| &m.source).collect::<Vec<_>>();
+    sources.extend(cfg.assets.iter().map(|a| &a.source));
+    for source in sources {
+        match source {
+            crate::domain::SourceDecl::Modrinth { version_id, .. } if !version_id.is_empty() => {
+                version_ids.push(version_id.clone())
+            }
+            crate::domain::SourceDecl::CurseForge { file_id, .. } => file_ids.push(*file_id),
+            _ => {}
+        }
+    }
+    version_ids.sort();
+    version_ids.dedup();
+    file_ids.sort_unstable();
+    file_ids.dedup();
+
+    if !version_ids.is_empty() {
+        match modrinth.versions_by_ids(&version_ids).await {
+            Ok(found) => {
+                info!(
+                    asked = version_ids.len(),
+                    got = found.len(),
+                    "prefetched Modrinth pins"
+                );
+                for (_, v) in found {
+                    modrinth_cache.seed(v).await;
+                }
+            }
+            // The row-by-row path is still there, and it is the one that knows
+            // how to fall back to the registry when upstream is down.
+            Err(e) => tracing::warn!(error = %format!("{e:#}"), "prefetching Modrinth pins failed"),
+        }
+    }
+
+    if let Some(cf) = curseforge
+        && !file_ids.is_empty()
+    {
+        match cf.files_by_ids(&file_ids).await {
+            Ok(found) => {
+                info!(
+                    asked = file_ids.len(),
+                    got = found.len(),
+                    "prefetched CurseForge pins"
+                );
+                for (_, f) in found {
+                    curseforge_cache.seed(f).await;
+                }
+            }
+            Err(e) => {
+                tracing::warn!(error = %format!("{e:#}"), "prefetching CurseForge pins failed")
+            }
+        }
+    }
 }
 
 /// Derive each entry's required-ness from the side/policy classification plus
@@ -785,6 +878,140 @@ mod tests {
         assert!(
             msg.contains("not found"),
             "carries the cause, not just the mod: {msg}"
+        );
+    }
+
+    /// A config with one mod, pinned wherever the caller says.
+    fn one_mod_config(source: crate::domain::SourceDecl) -> PackConfig {
+        use crate::domain::DeclaredMod;
+        use crate::domain::pack::{default_owner, default_tier, default_visibility};
+        PackConfig {
+            pack_id: "Test".into(),
+            display_name: "Test".into(),
+            tagline: String::new(),
+            minecraft_version: "1.21.1".into(),
+            loader: LoaderSpec {
+                name: "neoforge".into(),
+                version: "21.1.186".into(),
+            },
+            java_major: 21,
+            version: None,
+            tags: vec![],
+            featured: false,
+            mods: vec![DeclaredMod {
+                filename: "pinned.jar".into(),
+                default_enabled: true,
+                source,
+                display: Some(Display {
+                    name: Some("Pinned".into()),
+                    url: Some("https://example.invalid/pinned".into()),
+                    ..Display::default()
+                }),
+                slug: None,
+                pulled: false,
+            }],
+            assets: vec![],
+            auth: None,
+            pack_meta: Default::default(),
+            owner: default_owner(),
+            tier: default_tier(),
+            visibility: default_visibility(),
+            fork_of: None,
+        }
+    }
+
+    async fn build_against(
+        cfg: &PackConfig,
+        modrinth: &Modrinth,
+        curseforge: Option<&CurseForge>,
+    ) -> Result<Built> {
+        let dir = tempfile::tempdir().unwrap();
+        let registry = Arc::new(Registry::open_in_memory().unwrap());
+        build_manifest(
+            cfg,
+            dir.path(),
+            Some("0.0.0"),
+            VersionChannel::Beta,
+            None,
+            None,
+            "https://mirror.example",
+            &HashMap::new(),
+            &registry,
+            modrinth,
+            curseforge,
+        )
+        .await
+    }
+
+    // A pack is a list of pins, and both publishers answer about many at once.
+    // Asking per row is a round trip per mod, and on a pack of two hundred that
+    // is the build. The stub answers the batch endpoint and nothing else, so a
+    // build that still resolved row by row would find a 404 and fail.
+    #[tokio::test]
+    async fn modrinth_pins_are_resolved_in_one_batch_rather_than_one_call_each() {
+        let version = r#"[{"id":"VER1","project_id":"PROJ","name":"v1","version_number":"1.0.0",
+            "files":[{"hashes":{"sha1":"1111111111111111111111111111111111111111"},
+            "url":"https://cdn.modrinth.com/x.jar","filename":"x.jar","primary":true,"size":4242}]}]"#;
+        let base =
+            super::super::curseforge::stub(vec![("/v2/versions".into(), version.into())]).await;
+        let modrinth = Modrinth::with_base(&base).unwrap();
+
+        let cfg = one_mod_config(crate::domain::SourceDecl::Modrinth {
+            project_id: "PROJ".into(),
+            version_id: "VER1".into(),
+        });
+        let built = build_against(&cfg, &modrinth, None)
+            .await
+            .expect("the batch answered for the pin");
+        assert_eq!(built.manifest.mods[0].size_bytes, 4242);
+        assert_eq!(
+            built.manifest.mods[0].sha1,
+            "1111111111111111111111111111111111111111"
+        );
+    }
+
+    #[tokio::test]
+    async fn curseforge_pins_are_resolved_in_one_batch_rather_than_one_call_each() {
+        let files = r#"{"data":[{"id":7,"modId":51195,"displayName":"Pinned 1.0",
+            "fileName":"pinned-1.0.jar","fileLength":9876,
+            "downloadUrl":"https://edge.forgecdn.net/x.jar",
+            "hashes":[{"value":"ABC123","algo":1}]}]}"#;
+        let base =
+            super::super::curseforge::stub(vec![("/v1/mods/files".into(), files.into())]).await;
+        let cf = CurseForge::with_base(&base, "k".into()).unwrap();
+        // offline: nothing in this build may reach Modrinth
+        let modrinth = Modrinth::with_base("http://127.0.0.1:9").unwrap();
+
+        let cfg = one_mod_config(crate::domain::SourceDecl::CurseForge {
+            project_id: 51195,
+            file_id: 7,
+        });
+        let built = build_against(&cfg, &modrinth, Some(&cf))
+            .await
+            .expect("the batch answered for the pin");
+        assert_eq!(built.manifest.mods[0].sha1, "abc123", "lower-cased hex");
+        assert_eq!(built.manifest.mods[0].size_bytes, 9876);
+    }
+
+    // The batch is an optimisation, never a second way in. A publisher that
+    // cannot answer it leaves the build resolving row by row, with the same
+    // errors it always reported.
+    #[tokio::test]
+    async fn a_batch_that_fails_leaves_the_row_by_row_resolve_in_charge() {
+        let base = super::super::curseforge::stub(vec![]).await; // 404 to everything
+        let modrinth = Modrinth::with_base(&base).unwrap();
+        let cfg = one_mod_config(crate::domain::SourceDecl::Modrinth {
+            project_id: "PROJ".into(),
+            version_id: "GONE".into(),
+        });
+        let err = build_against(&cfg, &modrinth, None)
+            .await
+            .expect_err("nothing answers for this pin");
+        let msg = format!("{err:#}");
+        assert!(msg.contains("pinned.jar"), "names the mod: {msg}");
+        assert!(
+            msg.contains("GONE"),
+            "and the version nothing could answer for: {msg}"
         );
     }
 

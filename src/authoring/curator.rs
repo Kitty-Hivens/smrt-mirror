@@ -12,7 +12,7 @@ use super::sources::cache_jar_path;
 use crate::domain::PackConfig;
 use crate::domain::SourceDecl;
 use crate::domain::{Display, Requirement};
-use anyhow::Result;
+use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -71,6 +71,82 @@ pub struct McModInfo {
 struct McModInfoListWrap {
     #[serde(rename = "modList")]
     mod_list: Vec<McModInfo>,
+}
+
+/// Reads `mcmod.info` out of a jar on disk, without reading the jar.
+///
+/// A zip is read back to front: the index at its end names where each entry
+/// lives, so one small file is a seek and a few kilobytes. Slurping the whole
+/// jar to reach it -- which is what passing its bytes means -- costs the jar's
+/// size in memory and in reads, and a mod jar runs to tens of megabytes while
+/// its `mcmod.info` is under one kilobyte.
+pub fn read_mcmod_info_at(path: &Path) -> Result<Option<McModInfo>> {
+    let file = match fs::File::open(path) {
+        Ok(f) => f,
+        Err(e) => return Err(e).with_context(|| format!("opening {}", path.display())),
+    };
+    let mut zip = match zip::ZipArchive::new(std::io::BufReader::new(file)) {
+        Ok(z) => z,
+        Err(e) => {
+            debug!("{} is not a valid zip: {}", path.display(), e);
+            return Ok(None);
+        }
+    };
+    let mut entry = match zip.by_name("mcmod.info") {
+        Ok(e) => e,
+        Err(_) => return Ok(None),
+    };
+    let size = entry.size();
+    let raw = read_zip_entry(&mut entry, size, "mcmod.info")?;
+    Ok(parse_mcmod_info(&raw))
+}
+
+/// What every cache jar in this pack says about itself, read once.
+///
+/// The two passes below both need it, and each used to open and read every jar
+/// for itself -- three full reads of every jar in the pack per build, for a few
+/// hundred bytes each time. An entry present as `None` is a jar with no
+/// `mcmod.info`; a jar that could not be read at all is absent, which is the
+/// distinction the enrich report counts.
+fn pack_mcmod_info(
+    config: &PackConfig,
+    storage: &Path,
+) -> Result<HashMap<String, Option<McModInfo>>> {
+    let mut out: HashMap<String, Option<McModInfo>> = HashMap::new();
+    for m in &config.mods {
+        let SourceDecl::SmrtCache { sha1 } = &m.source else {
+            continue;
+        };
+        if out.contains_key(sha1) {
+            continue;
+        }
+        let jar_path = cache_jar_path(storage, sha1)?;
+        match read_mcmod_info_at(&jar_path) {
+            Ok(info) => {
+                out.insert(sha1.clone(), info);
+            }
+            Err(e) => warn!(
+                "cache jar {} not readable for {}: {:#}",
+                jar_path.display(),
+                m.filename,
+                e
+            ),
+        }
+    }
+    Ok(out)
+}
+
+/// Both build enrichment passes over one reading of the pack's jars: fill the
+/// display metadata, then infer the requires graph. The build runs them
+/// together, so they share the read.
+pub fn enrich_and_infer(
+    config: &mut PackConfig,
+    storage: &Path,
+) -> Result<(McModEnrichReport, InferRequiresReport)> {
+    let info = pack_mcmod_info(config, storage)?;
+    let enriched = enrich_with(config, &info);
+    let inferred = infer_with(config, &info);
+    Ok((enriched, inferred))
 }
 
 /// Reads `mcmod.info` from a jar's bytes. Returns the first entry if
@@ -360,6 +436,14 @@ pub fn enrich_from_mcmod_info(
     config: &mut PackConfig,
     storage: &Path,
 ) -> Result<McModEnrichReport> {
+    let info = pack_mcmod_info(config, storage)?;
+    Ok(enrich_with(config, &info))
+}
+
+fn enrich_with(
+    config: &mut PackConfig,
+    jars: &HashMap<String, Option<McModInfo>>,
+) -> McModEnrichReport {
     let mut report = McModEnrichReport::default();
     for m in config.mods.iter_mut() {
         let sha1 = match &m.source {
@@ -381,25 +465,13 @@ pub fn enrich_from_mcmod_info(
             continue;
         }
 
-        let jar_path = cache_jar_path(storage, &sha1)?;
-        let bytes = match fs::read(&jar_path) {
-            Ok(b) => b,
-            Err(e) => {
-                warn!(
-                    "cache jar {} not readable for {}: {}",
-                    jar_path.display(),
-                    m.filename,
-                    e
-                );
-                continue;
-            }
+        // absent: the jar could not be read, and the read already said so
+        let Some(found) = jars.get(&sha1) else {
+            continue;
         };
-        let info = match read_mcmod_info(&bytes)? {
-            Some(i) => i,
-            None => {
-                report.mods_skipped_no_info += 1;
-                continue;
-            }
+        let Some(info) = found else {
+            report.mods_skipped_no_info += 1;
+            continue;
         };
         report.mods_with_info += 1;
 
@@ -428,7 +500,7 @@ pub fn enrich_from_mcmod_info(
         skipped_full = report.mods_skipped_already_complete,
         "enrich-from-mcmod-info complete"
     );
-    Ok(report)
+    report
 }
 
 // ── Pass 3: infer requires from mcmod.info dependencies ───────────────────
@@ -462,6 +534,14 @@ pub fn infer_requires_from_mcmod_info(
     config: &mut PackConfig,
     storage: &Path,
 ) -> Result<InferRequiresReport> {
+    let info = pack_mcmod_info(config, storage)?;
+    Ok(infer_with(config, &info))
+}
+
+fn infer_with(
+    config: &mut PackConfig,
+    jars: &HashMap<String, Option<McModInfo>>,
+) -> InferRequiresReport {
     // First pass: build modid -> filename map across the pack.
     let mut modid_to_filename: HashMap<String, String> = HashMap::new();
     for m in &config.mods {
@@ -469,11 +549,7 @@ pub fn infer_requires_from_mcmod_info(
             SourceDecl::SmrtCache { sha1 } => sha1.clone(),
             _ => continue,
         };
-        let jar_path = cache_jar_path(storage, &sha1)?;
-        let Ok(bytes) = fs::read(&jar_path) else {
-            continue;
-        };
-        let Some(info) = read_mcmod_info(&bytes)? else {
+        let Some(Some(info)) = jars.get(&sha1) else {
             continue;
         };
         if info.modid.is_empty() {
@@ -509,14 +585,10 @@ pub fn infer_requires_from_mcmod_info(
         {
             continue;
         }
-        let jar_path = cache_jar_path(storage, &sha1)?;
-        let Ok(bytes) = fs::read(&jar_path) else {
+        let Some(Some(info)) = jars.get(&sha1) else {
             continue;
         };
-        let Some(info) = read_mcmod_info(&bytes)? else {
-            continue;
-        };
-        let hard = mcmod_hard_deps(&info);
+        let hard = mcmod_hard_deps(info);
         if hard.is_empty() {
             continue;
         }
@@ -547,7 +619,7 @@ pub fn infer_requires_from_mcmod_info(
         unresolved = report.edges_skipped_unresolved.len(),
         "infer-requires-from-mcmod-info complete"
     );
-    Ok(report)
+    report
 }
 
 // ── helpers ───────────────────────────────────────────────────────────────
@@ -784,6 +856,81 @@ mod tests {
         let addon_deps = &cfg.mods[1].display.as_ref().unwrap().requires;
         assert_eq!(addon_deps.len(), 1);
         assert_eq!(addon_deps[0].filename, "JEI.jar");
+    }
+
+    // The build runs both passes, and each used to open and read every jar for
+    // itself. Reading once has to mean the same thing: same display metadata,
+    // same edges.
+    #[test]
+    fn one_reading_of_the_jars_says_what_two_passes_said() {
+        let dir = TempDir::new().unwrap();
+        let sha_jei = "7".repeat(40);
+        let sha_addon = "8".repeat(40);
+        write_test_jar(
+            dir.path(),
+            &sha_jei,
+            r#"[{"modid":"jei","name":"JEI","description":"Recipes","url":"https://jei"}]"#,
+        )
+        .unwrap();
+        write_test_jar(
+            dir.path(),
+            &sha_addon,
+            r#"[{"modid":"jeiaddon","name":"JEI Addon","dependencies":["jei"]}]"#,
+        )
+        .unwrap();
+
+        let make = || {
+            let mut cfg = empty_config();
+            for (filename, sha1) in [
+                ("JEI.jar", sha_jei.clone()),
+                ("JEIAddon.jar", sha_addon.clone()),
+            ] {
+                cfg.mods.push(DeclaredMod {
+                    filename: filename.into(),
+                    default_enabled: true,
+                    source: SourceDecl::SmrtCache { sha1 },
+                    display: None,
+                    slug: None,
+                    pulled: false,
+                });
+            }
+            cfg
+        };
+
+        let mut apart = make();
+        enrich_from_mcmod_info(&mut apart, dir.path()).unwrap();
+        infer_requires_from_mcmod_info(&mut apart, dir.path()).unwrap();
+
+        let mut together = make();
+        let (enriched, inferred) = enrich_and_infer(&mut together, dir.path()).unwrap();
+        assert_eq!(enriched.mods_with_info, 2);
+        assert_eq!(inferred.edges_added, 1);
+
+        assert_eq!(
+            serde_json::to_value(&apart.mods).unwrap(),
+            serde_json::to_value(&together.mods).unwrap(),
+        );
+    }
+
+    // The jar is opened, not read: a zip names where its entries are, so a
+    // kilobyte of metadata costs a seek rather than the whole file.
+    #[test]
+    fn mcmod_info_is_read_without_reading_the_jar() {
+        let dir = TempDir::new().unwrap();
+        let sha = "9".repeat(40);
+        write_test_jar(dir.path(), &sha, r#"[{"modid":"x","name":"X"}]"#).unwrap();
+        let path = cache_jar_path(dir.path(), &sha).unwrap();
+        let info = read_mcmod_info_at(&path).unwrap().unwrap();
+        assert_eq!(info.modid, "x");
+
+        // a file that is not a zip is not an error, it is a jar with nothing to say
+        let other = cache_jar_path(dir.path(), &"0".repeat(40)).unwrap();
+        fs::create_dir_all(other.parent().unwrap()).unwrap();
+        fs::write(&other, b"not a zip").unwrap();
+        assert!(read_mcmod_info_at(&other).unwrap().is_none());
+
+        // and one that is not there says so
+        assert!(read_mcmod_info_at(&dir.path().join("absent.jar")).is_err());
     }
 
     #[test]
