@@ -386,7 +386,7 @@ pub(super) async fn resolve_asset(
         dest: decl.dest.clone(),
         sha1,
         size_bytes,
-        required: decl.required,
+        required: false,
         source,
         display: decl.display.clone(),
     })
@@ -786,7 +786,6 @@ mod tests {
         // traversal must be refused before it reaches the manifest.
         let decl = DeclaredAsset {
             dest: "../../etc/cron.d/x".into(),
-            required: true,
             source: SourceDecl::SmrtStatic {
                 rel_path: "ok.png".into(),
             },
@@ -805,6 +804,34 @@ mod tests {
         .await
         .unwrap_err();
         assert!(err.to_string().contains("safe relative path"), "got {err}");
+    }
+
+    /// The field has to be on the wire and say `false`: left out, a launcher
+    /// reads it as `true` and locks the resource pack.
+    #[tokio::test]
+    async fn a_built_asset_says_outright_that_it_is_not_required() {
+        let dir = tempfile::tempdir().unwrap();
+        let dest = "resourcepacks/x.zip";
+        let static_dir = dir.path().join("packs").join("pack").join("static");
+        write_to_static(&static_dir, dest, b"zip").unwrap();
+        let decl = DeclaredAsset {
+            dest: dest.into(),
+            source: SourceDecl::SmrtStatic {
+                rel_path: dest.into(),
+            },
+            display: None,
+        };
+        let entry = resolve_asset(
+            &decl,
+            "pack",
+            dir.path(),
+            "https://m",
+            &Modrinth::with_base("http://127.0.0.1:1").unwrap(),
+            &ModrinthCache::default(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(serde_json::to_value(&entry).unwrap()["required"], false);
     }
 
     #[test]

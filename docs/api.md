@@ -141,8 +141,11 @@ SmartyCraft-bound content the SC game-server id the join and session bind
 to. Absent = no precondition. `kind` is an open vocabulary (`smartycraft`,
 `microsoft`, `both` today); treat unknown kinds as advisory.
 
-Install flags: `required` is enforcing (never offer a toggle); for optional
-entries `default_enabled` (absent = true) is the install-time default. The
+Install flags: on a mod, `required` is enforcing (never offer a toggle); for
+optional entries `default_enabled` (absent = true) is the install-time default.
+On an asset it means nothing: every new build writes `false`, a build from
+before that may still carry `true`, and whether a player can switch a file off
+depends on where it goes (a resource or shader pack can be, a config cannot). The
 `display` block is advisory UX metadata -- names, descriptions, icons, the
 `requires` tree for co-toggling, `presence` for the side badge. `env`
 (`{client, server}`, each `required | optional | unsupported`) says which

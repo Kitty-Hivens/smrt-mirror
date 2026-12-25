@@ -678,7 +678,6 @@ async fn generate_pack_spoof(
     // regeneration means anyway.
     let declaration = crate::domain::DeclaredAsset {
         dest: SPOOF_DEST.to_string(),
-        required: true,
         source: crate::domain::SourceDecl::SmrtStatic {
             rel_path: SPOOF_REL_PATH.to_string(),
         },

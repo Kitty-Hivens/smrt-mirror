@@ -438,8 +438,6 @@ fn is_false(v: &bool) -> bool {
 #[ts(export, export_to = "bindings/")]
 pub struct DeclaredAsset {
     pub dest: String,
-    #[serde(default = "default_true")]
-    pub required: bool,
     pub source: SourceDecl,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -646,7 +644,6 @@ mod tests {
         let mut same_dest = config_with(vec![]);
         let asset = |dest: &str| DeclaredAsset {
             dest: dest.into(),
-            required: true,
             source: SourceDecl::SmrtStatic {
                 rel_path: format!("_nexira/{dest}"),
             },

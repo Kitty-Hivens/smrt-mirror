@@ -439,10 +439,7 @@
             {#each buildAssetRows as a (a.dest)}
               <div class="vrow static">
                 <div class="info">
-                  <div class="t">
-                    {a.dest}
-                    {#if !a.required}<span class="chip">{t('mr.optional')}</span>{/if}
-                  </div>
+                  <div class="t">{a.dest}</div>
                   <div class="d muted mono">{a.source.type}</div>
                 </div>
                 <button class="sm" disabled={addedDests.has(a.dest)} onclick={() => addBuildAsset(a)}>

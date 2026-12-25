@@ -55,7 +55,6 @@ fn reconstruct_mod(m: &ModEntry) -> DeclaredMod {
 fn reconstruct_asset(a: &AssetEntry) -> DeclaredAsset {
     DeclaredAsset {
         dest: a.dest.clone(),
-        required: a.required,
         source: source_decl(&a.source, &a.sha1),
         display: a.display.clone(),
     }

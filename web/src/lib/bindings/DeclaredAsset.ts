@@ -2,4 +2,4 @@
 import type { Display } from "./Display";
 import type { SourceDecl } from "./SourceDecl";
 
-export type DeclaredAsset = { dest: string, required: boolean, source: SourceDecl, display?: Display, };
+export type DeclaredAsset = { dest: string, source: SourceDecl, display?: Display, };

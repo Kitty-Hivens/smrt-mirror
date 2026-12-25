@@ -124,7 +124,6 @@ pub async fn bootstrap(args: BootstrapArgs, archive: Vec<u8>) -> Result<PackConf
             write_to_static(&static_dir, &a.rel_path, &a.bytes)?;
             declared_assets.push(DeclaredAsset {
                 dest: a.rel_path.clone(),
-                required: true,
                 source: SourceDecl::SmrtStatic {
                     rel_path: a.rel_path.clone(),
                 },
