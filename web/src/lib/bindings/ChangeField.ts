@@ -6,4 +6,4 @@
  * for everything it does not recognise, and "edited" is what the old list said
  * where it should have said "renamed".
  */
-export type ChangeField = "pin" | "default_enabled" | "required" | "filename" | "slug" | "display" | "value";
+export type ChangeField = "pin" | "default_enabled" | "filename" | "slug" | "display" | "value";

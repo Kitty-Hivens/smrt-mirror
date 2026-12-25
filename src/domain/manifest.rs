@@ -215,6 +215,11 @@ pub struct AssetEntry {
     pub sha1: String,
     #[ts(type = "number")]
     pub size_bytes: u64,
+    /// Always `false` in a new build, whatever the asset is. Which assets a
+    /// player may switch off follows from where the file goes, and a pack does
+    /// not get to forbid it. Written out all the same, because a launcher that
+    /// finds the field absent reads it as `true`, and there are releases that
+    /// lock a resource or shader pack on it.
     #[serde(default = "default_true")]
     pub required: bool,
     pub source: Source,

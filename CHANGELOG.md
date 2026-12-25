@@ -8,6 +8,17 @@ version section when a release is tagged.
 
 ### Changed
 
+- An asset no longer has a required flag. The editor offered it as a checkbox
+  that promised an asset the player cannot turn off, it was on by default, and
+  launchers that honour it locked every resource and shader pack carrying it.
+  The checkbox, the field in a pack's config and its row in the history are
+  gone. A manifest still writes the field and it always says `false`, because a
+  launcher reads a missing one as `true`. What a player can switch off follows
+  from where a file goes: a resource or shader pack can be, a config cannot.
+  Stored configs and old checkpoints that carry the flag still read, and none of
+  them turns into an uncommitted change. The flag is part of a build's
+  fingerprint, so the next build of a pack whose assets carried it counts as new
+  content even when the files are the same.
 - A pack's history is a page rather than a floating panel. It had an odd shape:
   the list of checkpoints was a dock you kept out of the way, while a single
   checkpoint was a page with an address, so opening one from the other left the

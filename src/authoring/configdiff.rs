@@ -67,8 +67,6 @@ pub enum ChangeField {
     Pin,
     /// The install default a player gets.
     DefaultEnabled,
-    /// Whether an asset installs unconditionally.
-    Required,
     /// The name the launcher writes into `mods/`, the same artifact behind it.
     Filename,
     /// The curator-assigned stable identity (ADR 0002).
@@ -459,13 +457,6 @@ fn asset_changes(dest: &str, was: &DeclaredAsset, now: &DeclaredAsset) -> Vec<Co
             Some(now.dest.clone()),
         ));
     }
-    if was.required != now.required {
-        out.push(row(
-            ChangeField::Required,
-            Some(on_off(was.required)),
-            Some(on_off(now.required)),
-        ));
-    }
     if authored_display(was.display.as_ref()) != authored_display(now.display.as_ref()) {
         out.push(row(ChangeField::Display, None, None));
     }
@@ -629,7 +620,6 @@ mod tests {
             ],
             assets: vec![DeclaredAsset {
                 dest: "config/a.json".into(),
-                required: true,
                 source: SourceDecl::SmrtStatic {
                     rel_path: "config/a.json".into(),
                 },
@@ -904,11 +894,14 @@ mod tests {
     fn a_moved_asset_reports_the_move_and_the_rest() {
         let mut after = cfg();
         after.assets[0].dest = "config/b.json".into();
-        after.assets[0].required = false;
+        after.assets[0].display = Some(Display {
+            name: Some("Settings".into()),
+            ..Display::default()
+        });
         let rows = diff_configs(&cfg(), &after);
         assert_eq!(rows.len(), 2, "{rows:?}");
         assert_eq!(rows[0].field, Some(ChangeField::Filename));
-        assert_eq!(rows[1].field, Some(ChangeField::Required));
+        assert_eq!(rows[1].field, Some(ChangeField::Display));
     }
 
     #[test]
@@ -962,11 +955,25 @@ mod tests {
     #[test]
     fn an_asset_moves_by_its_destination() {
         let mut after = cfg();
-        after.assets[0].required = false;
+        after.assets[0].source = SourceDecl::SmrtStatic {
+            rel_path: "config/a-2.json".into(),
+        };
         let rows = diff_configs(&cfg(), &after);
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].group, ChangeGroup::Assets);
-        assert_eq!(rows[0].field, Some(ChangeField::Required));
+        assert_eq!(rows[0].field, Some(ChangeField::Pin));
+    }
+
+    /// Commit snapshots keep the flag assets used to carry. They have to go on
+    /// reading, and a pack whose last checkpoint holds one has nothing to commit.
+    #[test]
+    fn a_snapshot_with_the_dropped_asset_flag_reads_and_is_not_a_change() {
+        for flag in [true, false] {
+            let mut stored = serde_json::to_value(cfg()).unwrap();
+            stored["assets"][0]["required"] = flag.into();
+            let head: PackConfig = serde_json::from_value(stored).unwrap();
+            assert_eq!(uncommitted(Some(&head), &cfg()), 0, "required: {flag}");
+        }
     }
 
     #[test]
@@ -982,7 +989,7 @@ mod tests {
         after
             .mods
             .push(modrinth_mod("Sodium.jar", "AANobbMI", "HZ"));
-        after.assets[0].required = false;
+        after.assets[0].dest = "config/b.json".into();
         let rows = diff_configs(&cfg(), &after);
         assert_eq!(
             rows.iter().map(|r| r.group).collect::<Vec<_>>(),

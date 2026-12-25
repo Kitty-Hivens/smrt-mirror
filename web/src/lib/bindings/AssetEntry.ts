@@ -2,4 +2,12 @@
 import type { Display } from "./Display";
 import type { Source } from "./Source";
 
-export type AssetEntry = { dest: string, sha1: string, size_bytes: number, required: boolean, source: Source, display?: Display, };
+export type AssetEntry = { dest: string, sha1: string, size_bytes: number, 
+/**
+ * Always `false` in a new build, whatever the asset is. Which assets a
+ * player may switch off follows from where the file goes, and a pack does
+ * not get to forbid it. Written out all the same, because a launcher that
+ * finds the field absent reads it as `true`, and there are releases that
+ * lock a resource or shader pack on it.
+ */
+required: boolean, source: Source, display?: Display, };

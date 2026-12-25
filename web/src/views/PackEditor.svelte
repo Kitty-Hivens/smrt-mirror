@@ -1310,7 +1310,7 @@
   }
 
   function addAsset() {
-    appendAsset({ dest: '', required: true, source: { type: 'smrt_static', rel_path: '' } });
+    appendAsset({ dest: '', source: { type: 'smrt_static', rel_path: '' } });
   }
   function removeAsset(i: number) {
     cfg!.assets = (cfg!.assets ?? []).filter((_, j) => j !== i);
@@ -1321,7 +1321,6 @@
     const dest = `${assetPick.folder}/${sel.slug}.zip`;
     if (!appendAsset({
       dest,
-      required: true,
       source: { type: 'modrinth', project_id: sel.project_id, version_id: sel.version_id },
     })) {
       toasts.push({ kind: 'error', text: t('pe.dupAsset', { dest }) });
@@ -1338,7 +1337,6 @@
         await api.uploadStatic(packId, rel, file);
         if (!appendAsset({
           dest: file.name,
-          required: true,
           source: { type: 'smrt_static', rel_path: rel },
         })) {
           toasts.push({ kind: 'error', text: t('pe.dupAsset', { dest: file.name }) });
@@ -1675,10 +1673,6 @@
                   <th>{t('pe.dest')}</th>
                   <th style="width:120px">{t('pe.source')}</th>
                   <th>{t('pe.ref')}</th>
-                  <!-- the column is 60px wide on purpose, so the header is an
-                       abbreviation with the whole phrase behind it rather than a
-                       word with its ending cut off -->
-                  <th style="width:60px" title={t('pe.reqHint')}>{t('pe.req')}</th>
                   <th style="width:44px"></th>
                 </tr>
               </thead>
@@ -1717,12 +1711,11 @@
                         <input class="mono" bind:value={a.source.rel_path} placeholder="rel_path" aria-label={t('pe.relPath')} />
                       {/if}
                     </td>
-                    <td class="ctr"><input type="checkbox" bind:checked={a.required} aria-label={t('pe.reqLabel')} /></td>
                     <td class="ctr"><button class="danger sm" onclick={() => removeAsset(i)} aria-label={t('common.delete')}>x</button></td>
                   </tr>
                 {/each}
                 {#if (cfg.assets ?? []).length === 0}
-                  <tr><td colspan="5" class="muted">{t('pe.noAssets')}</td></tr>
+                  <tr><td colspan="4" class="muted">{t('pe.noAssets')}</td></tr>
                 {/if}
               </tbody>
             </table>

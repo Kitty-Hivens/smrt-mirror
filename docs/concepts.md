@@ -13,6 +13,8 @@ launcher can reproduce byte for byte.
 
 There is no hand-set "required" flag anywhere in a config. Required-ness is
 derived at build time (below); the curator's only lever is `default_enabled`.
+Assets have neither: all of them are installed, and a resource or shader pack is
+the player's to switch off.
 
 ## Versions and channels
 
