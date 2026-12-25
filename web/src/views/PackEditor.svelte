@@ -451,7 +451,7 @@
     const head = path.split('.')[0];
     const known = [
       'display_name', 'tagline', 'minecraft_version', 'java_major', 'loader',
-      'tags', 'featured', 'version', 'mods', 'assets', 'pack_meta',
+      'tags', 'version', 'mods', 'assets', 'pack_meta',
     ];
     return t(`pe.field.${known.includes(head) ? head : 'other'}` as never);
   };
@@ -626,7 +626,6 @@
       loader: { name: 'forge', version: '' },
       java_major: 8,
       tags: [],
-      featured: false,
       mods: [],
       assets: [],
       pack_meta: {
@@ -1602,7 +1601,6 @@
             {#if javaHint}
               <p class="javahint muted">{javaHint}</p>
             {/if}
-            <label class="chk"><input type="checkbox" bind:checked={cfg.featured} /> {t('pe.featured')}</label>
             <Field label={t('pe.tagline')} wide><input class="prose" bind:value={cfg.tagline} /></Field>
             <Field label={t('pe.tags')} hint={t('pe.tagsHint')} wide><input bind:value={tagsStr} /></Field>
           </div>
@@ -2175,14 +2173,6 @@
   .lang.on {
     border-color: var(--seam);
     color: var(--fg);
-  }
-  .chk {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    font-size: var(--fs-md);
-    align-self: end;
-    padding-bottom: 8px;
   }
   .pv.active {
     border-color: var(--accent);

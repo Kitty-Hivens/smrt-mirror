@@ -21,7 +21,7 @@ export type PackConfig = { pack_id: string, display_name: string, tagline: strin
  * bumps it rarely. Absent -> `0.0.0`. The date + same-day counter advance
  * automatically, so this is the only version part anyone hand-edits.
  */
-version?: string, tags: Array<string>, featured: boolean, mods: Array<DeclaredMod>, assets: Array<DeclaredAsset>, 
+version?: string, tags: Array<string>, mods: Array<DeclaredMod>, assets: Array<DeclaredAsset>, 
 /**
  * Auth precondition copied verbatim onto every built manifest
  * (`smartycraft`/`microsoft`/`both` + the SC server id where relevant).

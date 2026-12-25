@@ -78,7 +78,7 @@ async function each(items, fn) {
 const enc = encodeURIComponent;
 
 console.log(`pulling public data from ${PROD}`);
-for (const p of ['/v1/health', '/v1/featured', '/v1/servers', '/v1/cache/inventory']) await take(p);
+for (const p of ['/v1/health', '/v1/servers', '/v1/cache/inventory']) await take(p);
 const official = (await take('/v1/packs'))?.packs ?? [];
 const community = ((await take('/v1/community')) ?? []).map((c) => c.summary);
 const packs = [...official, ...community];

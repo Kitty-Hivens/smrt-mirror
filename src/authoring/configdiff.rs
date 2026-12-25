@@ -121,7 +121,6 @@ const PACK_FIELDS: &[&str] = &[
     "version",
     "display_name",
     "tagline",
-    "featured",
     "tags",
     "pack_meta",
     "auth",
@@ -205,10 +204,6 @@ fn pack_rows(before: &PackConfig, after: &PackConfig) -> Vec<ConfigChange> {
         (before.display_name.clone(), after.display_name.clone()),
     );
     values.insert("tagline", (before.tagline.clone(), after.tagline.clone()));
-    values.insert(
-        "featured",
-        (before.featured.to_string(), after.featured.to_string()),
-    );
     values.insert("tags", (before.tags.join(", "), after.tags.join(", ")));
 
     let mut out = Vec::new();
@@ -613,7 +608,6 @@ mod tests {
             java_major: 21,
             version: Some("0.1".into()),
             tags: vec![],
-            featured: false,
             mods: vec![
                 modrinth_mod("Create.jar", "LNytGWDc", "sc43sMLj"),
                 cache_mod("FTBLibrary.jar", "a".repeat(40)),

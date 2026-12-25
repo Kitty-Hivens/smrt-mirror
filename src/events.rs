@@ -45,9 +45,9 @@ pub enum MirrorEvent {
     /// is not a member's business, and the count alone would still say how busy
     /// the queue is.
     Moderation { what: String },
-    /// The curated surfaces around the packs -- the server list, the featured
-    /// selection. Not a pack and not the index, but the same problem: two
-    /// operators looking at the same page, one of them editing it.
+    /// The curated surfaces around the packs, today the server list. Not a pack
+    /// and not the index, but the same problem: two operators looking at the
+    /// same page, one of them editing it.
     Catalog { what: String },
 }
 

@@ -105,7 +105,6 @@ const config = (mods, note) => ({
   java_major: 8,
   version: '0.1',
   tags: ['demo'],
-  featured: false,
   mods,
   assets: [],
   pack_meta: {

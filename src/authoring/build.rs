@@ -649,7 +649,7 @@ pub fn make_pack_summary(
         minecraft_version: cfg.minecraft_version.clone(),
         latest_pack_version: pack_version.to_string(),
         tags: cfg.tags.clone(),
-        featured: cfg.featured,
+        featured: false,
         icon_url: cfg.pack_meta.icon_url.as_deref().map(resolve),
         banner_url: cfg.pack_meta.banner_url.as_deref().map(resolve),
         gallery_urls: cfg
@@ -831,7 +831,6 @@ mod tests {
             java_major: 8,
             version: None,
             tags: vec![],
-            featured: false,
             // neither jar is in the cache, so both fail -- and a third, valid
             // entry would not save the build either way
             mods: vec![
@@ -897,7 +896,6 @@ mod tests {
             java_major: 21,
             version: None,
             tags: vec![],
-            featured: false,
             mods: vec![DeclaredMod {
                 filename: "pinned.jar".into(),
                 default_enabled: true,
@@ -1697,7 +1695,6 @@ mod tests {
             java_major: 21,
             version: None,
             tags: vec![],
-            featured: false,
             mods: vec![],
             assets: vec![],
             auth: None,

@@ -653,7 +653,6 @@ mod tests {
             version: None,
             auth: None,
             tags: Vec::new(),
-            featured: false,
             mods: Vec::new(),
             assets: Vec::new(),
             pack_meta: Default::default(),

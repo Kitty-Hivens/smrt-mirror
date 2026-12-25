@@ -75,7 +75,9 @@ pub struct PackSummary {
     pub minecraft_version: String,
     pub latest_pack_version: String,
     pub tags: Vec<String>,
-    #[serde(default)]
+    /// Always `false`. A pack could once be marked as featured, by hand, and
+    /// nothing acted on the mark. The field stays for the clients that decode it.
+    #[serde(default, skip_deserializing)]
     pub featured: bool,
     /// Square pack icon. Renders in BrowsePackCard avatar slot +
     /// BrowsePackDetail hero on the launcher.
@@ -254,8 +256,6 @@ pub struct PackConfig {
     pub version: Option<String>,
     #[serde(default)]
     pub tags: Vec<String>,
-    #[serde(default)]
-    pub featured: bool,
     pub mods: Vec<DeclaredMod>,
     #[serde(default)]
     pub assets: Vec<DeclaredAsset>,
@@ -573,6 +573,26 @@ mod tests {
         assert!(s.fork_of.is_none());
     }
 
+    /// The mark is gone from the config and dead on the summary, and both are on
+    /// disk with it.
+    #[test]
+    fn a_stored_featured_mark_reads_and_counts_for_nothing() {
+        let mut stored = serde_json::to_value(config_with(vec![])).unwrap();
+        stored["featured"] = true.into();
+        let read: PackConfig = serde_json::from_value(stored).unwrap();
+        assert_eq!(
+            read.edit_rev().unwrap(),
+            config_with(vec![]).edit_rev().unwrap()
+        );
+
+        let summary: PackSummary = serde_json::from_str(
+            r#"{"pack_id": "t", "display_name": "t", "tagline": "", "minecraft_version": "1.12.2",
+                "latest_pack_version": "0.1.0", "tags": [], "featured": true}"#,
+        )
+        .unwrap();
+        assert_eq!(serde_json::to_value(&summary).unwrap()["featured"], false);
+    }
+
     fn config_with(mods: Vec<DeclaredMod>) -> PackConfig {
         PackConfig {
             pack_id: "t".into(),
@@ -586,7 +606,6 @@ mod tests {
             java_major: 21,
             version: None,
             tags: vec![],
-            featured: false,
             mods,
             assets: vec![],
             auth: None,

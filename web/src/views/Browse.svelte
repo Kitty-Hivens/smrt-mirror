@@ -440,7 +440,6 @@
             </td>
             <td class="narrow-hide">{#each r.summary?.tags ?? [] as tg}<span class="tag">{tg}</span> {/each}</td>
             <td class="narrow-hide">
-              {#if r.summary?.featured}<span class="tag" style="color:var(--accent)">{t('packs.flag.featured')}</span>{/if}
               {#if r.authoring}<span class="tag" style="color:var(--ok)">{t('packs.flag.authoring')}</span>{/if}
             </td>
             <td class="actions">

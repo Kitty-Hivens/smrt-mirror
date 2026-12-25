@@ -220,7 +220,6 @@ mod tests {
             java_major: 21,
             version: Some("0.1".into()),
             tags: Vec::new(),
-            featured: false,
             mods: Vec::new(),
             assets: Vec::new(),
             auth: None,

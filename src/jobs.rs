@@ -696,7 +696,6 @@ mod tests {
             version: None,
             auth: None,
             tags: vec![],
-            featured: false,
             mods: vec![DeclaredMod {
                 filename: "Test.jar".into(),
                 default_enabled: true,

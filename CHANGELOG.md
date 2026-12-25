@@ -8,6 +8,11 @@ version section when a release is tagged.
 
 ### Changed
 
+- A pack can no longer be marked as featured. The mark was set by hand, no
+  launcher acted on it, nothing was sorted by it, and it was off on every pack.
+  It leaves the pack's config, the editor and the catalog, and `/v1/featured`,
+  the curated list nobody had ever filled, goes with it. A pack summary keeps
+  the field, always `false`, for the clients that decode it.
 - An asset no longer has a required flag. The editor offered it as a checkbox
   that promised an asset the player cannot turn off, it was on by default, and
   launchers that honour it locked every resource and shader pack carrying it.

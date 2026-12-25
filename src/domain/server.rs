@@ -1,5 +1,5 @@
-//! Operational DTOs: curated server metadata, the featured set, mod-cache
-//! inventory, and the health probe. Small wire types with no cross-deps.
+//! Operational DTOs: curated server metadata, mod-cache inventory, and the
+//! health probe. Small wire types with no cross-deps.
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -51,17 +51,6 @@ pub struct ServerListing {
     pub schema_version: u32,
     pub generated_at: String,
     pub servers: Vec<ServerEntry>,
-}
-
-// ── Featured ───────────────────────────────────────────────────────────────
-
-#[derive(Debug, Clone, Serialize, Deserialize, TS, ToSchema)]
-#[ts(export, export_to = "bindings/")]
-pub struct Featured {
-    pub schema_version: u32,
-    pub generated_at: String,
-    pub featured_servers: Vec<String>,
-    pub featured_packs: Vec<String>,
 }
 
 // ── Cache inventory ────────────────────────────────────────────────────────
