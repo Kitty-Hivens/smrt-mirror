@@ -801,14 +801,6 @@ impl Storage {
         serde_json::from_slice(&bytes).map_err(json_err)
     }
 
-    // ── Featured ───────────────────────────────────────────────────────────
-
-    pub async fn load_featured(&self) -> Result<Featured, ApiError> {
-        let path = self.root.join("featured.json");
-        let bytes = fs::read(&path).await.map_err(|_| ApiError::NotFound)?;
-        serde_json::from_slice(&bytes).map_err(json_err)
-    }
-
     // ── Cache ──────────────────────────────────────────────────────────────
 
     pub fn cache_jar_path(&self, prefix: &str, sha1: &str) -> Result<PathBuf, ApiError> {
@@ -1254,13 +1246,6 @@ impl Storage {
 
     fn staged_upload_path(&self, sha1: &str) -> PathBuf {
         self.root.join("uploads").join(format!("{sha1}.jar"))
-    }
-
-    pub async fn save_featured(&self, featured: &Featured) -> Result<(), ApiError> {
-        let path = self.root.join("featured.json");
-        let bytes = serde_json::to_vec_pretty(featured)
-            .map_err(|e| ApiError::Internal(anyhow::anyhow!("featured json encode: {e}")))?;
-        atomic_write(&path, &bytes).await
     }
 
     /// A cached upstream list (#126), by name. `None` when the mirror has never
@@ -1762,7 +1747,6 @@ mod tests {
             version: None,
             auth: None,
             tags: vec![],
-            featured: false,
             mods: vec![],
             assets: vec![],
             pack_meta: Default::default(),

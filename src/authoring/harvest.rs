@@ -4748,7 +4748,6 @@ mod tests {
             java_major: 17,
             version: None,
             tags: vec![],
-            featured: false,
             mods: vec![
                 row(
                     "hostmod.jar",
@@ -4893,7 +4892,6 @@ mod tests {
             java_major: 17,
             version: None,
             tags: vec![],
-            featured: false,
             mods: vec![
                 row(
                     "occultism.jar",

@@ -335,7 +335,6 @@ mod tests {
             java_major: 8,
             version: Some("0.4".into()),
             tags: vec!["tech".into()],
-            featured: true,
             mods,
             assets: vec![],
             auth: None,

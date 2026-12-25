@@ -39,7 +39,6 @@ fn operator_router(state: AppState) -> Router {
         )
         .route("/v1/authoring/packs", get(list_authoring_packs))
         .route("/v1/authoring/summaries", get(list_all_pack_summaries))
-        .route("/v1/featured", post(save_featured))
         .route("/v1/cache/removed", get(list_removed))
         .route(
             "/v1/cache/removed/{sha1}",
@@ -882,15 +881,6 @@ async fn list_pack_static(
         pack_id,
         files,
     }))
-}
-
-async fn save_featured(
-    State(state): State<AppState>,
-    Json(featured): Json<Featured>,
-) -> Result<(StatusCode, Json<Featured>), ApiError> {
-    state.storage.save_featured(&featured).await?;
-    state.events.catalog("featured");
-    Ok((StatusCode::CREATED, Json(featured)))
 }
 
 #[derive(serde::Deserialize)]
@@ -3334,7 +3324,6 @@ mod tests {
             java_major: 8,
             version: None,
             tags: vec![],
-            featured: false,
             mods,
             assets: vec![],
             auth: None,

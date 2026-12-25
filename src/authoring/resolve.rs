@@ -1796,7 +1796,6 @@ mod tests {
             java_major: 8,
             version: None,
             tags: vec![],
-            featured: false,
             mods,
             assets: vec![],
             auth: None,

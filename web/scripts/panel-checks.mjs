@@ -42,7 +42,7 @@ const check = (name, cond, detail = '') => {
 const base = {
   pack_id: 'Industrial', display_name: 'Industrial', tagline: 'Heavy tech',
   minecraft_version: '1.12.2', loader: { name: 'forge', version: '14.23.5.2860' },
-  java_major: 8, version: '0.4', tags: ['tech'], featured: true,
+  java_major: 8, version: '0.4', tags: ['tech'],
   mods: [{ filename: 'jei.jar', default_enabled: true, source: { type: 'smrt_cache', sha1: 'a'.repeat(40) }, pulled: false }],
   assets: [],
   pack_meta: {

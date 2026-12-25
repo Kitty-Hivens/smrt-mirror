@@ -474,7 +474,7 @@
           {/if}
           <div class="htext">
             <h1 class="hname">
-              {summary.display_name}{#if summary.featured}<span class="feat mono">{t('packs.flag.featured')}</span>{/if}
+              {summary.display_name}
             </h1>
             {#if owner}<div class="hby">{t('browse.by', { user: owner })}</div>{/if}
             {#if tagline}<p class="htag">{tagline}</p>{/if}
@@ -807,15 +807,6 @@
     font-size: var(--fs-3xl);
     line-height: 1.15;
     overflow-wrap: anywhere;
-  }
-  .feat {
-    margin-left: 10px;
-    font-size: var(--fs-xs);
-    font-weight: 400;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    vertical-align: middle;
-    color: var(--accent-hue);
   }
   .hby {
     margin-top: 2px;

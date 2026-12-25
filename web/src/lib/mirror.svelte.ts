@@ -42,7 +42,7 @@ export const mirror = {
   get moderation() {
     return moderation;
   },
-  /// The curated lists around the packs: servers, featured.
+  /// The curated lists around the packs: servers.
   get catalog() {
     return catalog;
   },

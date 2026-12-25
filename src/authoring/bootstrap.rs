@@ -147,7 +147,6 @@ pub async fn bootstrap(args: BootstrapArgs, archive: Vec<u8>) -> Result<PackConf
         version: None,
         auth: None,
         tags: Vec::new(),
-        featured: false,
         mods: declared_mods,
         assets: declared_assets,
         pack_meta: Default::default(),

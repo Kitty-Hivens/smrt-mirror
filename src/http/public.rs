@@ -47,7 +47,6 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/v1/servers", get(list_servers))
         .route("/v1/servers/{server_id}", get(get_server))
-        .route("/v1/featured", get(get_featured))
         .route("/v1/cache/{prefix}/{filename}", get(get_cache_jar))
         .route("/v1/cache/icon/{sha1}", get(get_cache_icon))
         .route("/v1/modrinth/icon/{project_id}", get(get_project_icon))
@@ -873,20 +872,6 @@ pub(crate) async fn get_server(
     Path(server_id): Path<String>,
 ) -> Result<Json<ServerEntry>, ApiError> {
     Ok(Json(state.storage.load_server(&server_id).await?))
-}
-
-// ── /v1/featured ───────────────────────────────────────────────────────────
-
-#[utoipa::path(
-    get,
-    path = "/v1/featured",
-    tag = "public",
-    responses((status = 200, description = "Featured packs and servers", body = Featured))
-)]
-pub(crate) async fn get_featured(
-    State(state): State<AppState>,
-) -> Result<Json<Featured>, ApiError> {
-    Ok(Json(state.storage.load_featured().await?))
 }
 
 // ── /v1/cache ──────────────────────────────────────────────────────────────

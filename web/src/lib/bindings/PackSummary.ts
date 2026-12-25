@@ -3,7 +3,12 @@ import type { PackTier } from "./PackTier";
 import type { VersionChannel } from "./VersionChannel";
 import type { Visibility } from "./Visibility";
 
-export type PackSummary = { pack_id: string, display_name: string, tagline: string, minecraft_version: string, latest_pack_version: string, tags: Array<string>, featured: boolean, 
+export type PackSummary = { pack_id: string, display_name: string, tagline: string, minecraft_version: string, latest_pack_version: string, tags: Array<string>, 
+/**
+ * Always `false`. A pack could once be marked as featured, by hand, and
+ * nothing acted on the mark. The field stays for the clients that decode it.
+ */
+featured: boolean, 
 /**
  * Square pack icon. Renders in BrowsePackCard avatar slot +
  * BrowsePackDetail hero on the launcher.

@@ -10,8 +10,7 @@ use crate::domain::{
 };
 
 /// The manifest carries the launch facts (mc / loader / java) and the resolved
-/// mods + assets; the summary carries the card metadata (name / tagline / tags
-/// / featured). Together they reproduce the authoring config the build consumes.
+/// mods + assets; the summary carries the card metadata (name / tagline / tags). Together they reproduce the authoring config the build consumes.
 pub fn reconstruct_config(manifest: &PackManifest, summary: &PackSummary) -> PackConfig {
     PackConfig {
         pack_id: summary.pack_id.clone(),
@@ -22,7 +21,6 @@ pub fn reconstruct_config(manifest: &PackManifest, summary: &PackSummary) -> Pac
         java_major: manifest.java.major,
         version: None,
         tags: summary.tags.clone(),
-        featured: summary.featured,
         mods: manifest.mods.iter().map(reconstruct_mod).collect(),
         assets: manifest.assets.iter().map(reconstruct_asset).collect(),
         auth: manifest.auth.clone(),

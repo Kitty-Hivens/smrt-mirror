@@ -48,7 +48,6 @@ Shared by all three:
   accounts.db                    # accounts, sessions, grants, threads, audit (SQLite)
   removed.txt                    # takedown list: sha1s that must never serve again
   jobs/<id>.json                 # job snapshots (status + log; newest 200 kept)
-  featured.json                  # editorial: featured packs/servers
   servers/<id>.json              # curated server metadata (deprecated, read by nothing)
   meta/<name>.json               # cached upstream lists (Minecraft + loader versions)
   icons/<xx>/<sha1>.<ext>        # extracted mod icons, and the negative marker

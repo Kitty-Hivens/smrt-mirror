@@ -25,7 +25,7 @@ use crate::domain::pack::{
     Visibility,
 };
 use crate::domain::server::{
-    CacheInventory, CacheInventoryEntry, Featured, Health, ServerEntry, ServerListing,
+    CacheInventory, CacheInventoryEntry, Health, ServerEntry, ServerListing,
 };
 use crate::domain::side::PresenceClass;
 use crate::domain::version::VersionChannel;
@@ -56,7 +56,6 @@ use crate::registry::model::{FileDetail, ModDetail, ModEdge, ModUse, ReleaseRow,
         crate::http::public::list_community,
         crate::http::public::list_servers,
         crate::http::public::get_server,
-        crate::http::public::get_featured,
         crate::http::public::get_mod_detail,
         crate::http::public::get_file_detail,
         crate::http::public::get_cache_jar,
@@ -109,7 +108,6 @@ use crate::registry::model::{FileDetail, ModDetail, ModEdge, ModUse, ReleaseRow,
         CacheInventoryEntry,
         ServerListing,
         ServerEntry,
-        Featured,
     )),
     tags((name = "public", description = "Unauthenticated reads: the launcher catalog, manifests, mods, cache."))
 )]

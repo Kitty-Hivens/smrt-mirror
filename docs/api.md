@@ -244,9 +244,8 @@ edges, and which public packs ship it. `/v1/files/{sha1}` is the Modrinth
   mirror's base. Most point back at this mirror; a curator may write a URL of
   their own, so treat them as arbitrary and do not assume the origin.
 
-## Featured, community, servers
+## Community, servers
 
-`/v1/featured` is a curated editorial surface for the launcher's home screen.
 `/v1/community` lists published community packs (with an owner byline) --
 browseable, but never part of the official catalog at `/v1/packs`.
 
@@ -304,7 +303,7 @@ what changed, as it changes, so a view listens instead of asking again on a
 timer. Four event names -- `registry` (the mod index moved: a harvest ran, a
 jar was named, two mods merged), `pack` (a build published, a pack deleted or
 changed visibility, a discussion moved), `catalog` (the curated surfaces around
-the packs: the server list, the featured selection) and `moderation` (the upload
+the packs, today the server list) and `moderation` (the upload
 queue moved, operators only). Each carries a small JSON body saying which, and
 is a nudge rather than the data: refetch the one view that cares, and that read
 is the conditional GET above, usually answered `304`. In-process, so events are

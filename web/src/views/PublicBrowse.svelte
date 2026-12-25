@@ -43,8 +43,7 @@
     }
   }
 
-  // Loaded on arrival and again when a publish changes the catalog or the
-  // featured selection changes what leads it.
+  // Loaded on arrival and again when a publish changes the catalog.
   $effect(() => {
     void (mirror.packs + mirror.catalog);
     void load();
@@ -115,10 +114,7 @@
             {#if p.icon_url}<img class="cicon" src={p.icon_url} alt="" loading="lazy" />{/if}
           </div>
           <div class="cbody">
-            <div class="cname">
-              <span class="nm">{p.display_name}</span>
-              {#if p.featured}<span class="feat mono">{t('packs.flag.featured')}</span>{/if}
-            </div>
+            <div class="nm">{p.display_name}</div>
             {#if owner}<div class="cby faint mono">{t('browse.by', { user: owner })}</div>{/if}
             <p class="ctag muted">{tagline(p)}</p>
             <div class="cmeta">
@@ -217,24 +213,11 @@
   .cover:has(.cicon) + .cbody {
     padding-top: calc(var(--space-4) + var(--space-3));
   }
-  .cname {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 4px 8px;
+  .nm {
     font-size: var(--fs-lg);
     font-weight: 600;
     line-height: 1.3;
-  }
-  .nm {
     overflow-wrap: anywhere;
-  }
-  .feat {
-    font-size: var(--fs-xs);
-    font-weight: 400;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--accent-hue);
   }
   .cby {
     font-size: var(--fs-xs);
