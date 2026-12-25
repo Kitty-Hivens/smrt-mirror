@@ -7,12 +7,13 @@
 //!   - `authoring` -- the build / bootstrap / enrich pipeline (service)
 //!   - `http`      -- the public read API + admin write API (controllers)
 //!
-//! Plus `config` (env) and `state` (shared `AppState`).
+//! Plus `downloads` (how often a build was asked for), `config` (env) and `state` (shared `AppState`).
 
 pub mod accounts;
 pub mod authoring;
 pub mod config;
 pub mod domain;
+pub mod downloads;
 pub mod events;
 pub mod http;
 pub mod jobs;

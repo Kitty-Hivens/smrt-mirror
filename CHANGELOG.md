@@ -6,6 +6,17 @@ version section when a release is tagged.
 
 ## Unreleased
 
+### Added
+
+- The mirror counts downloads. A launcher about to install a build or to update
+  to one says so in a `smrt-download-reason` header on the manifest request it
+  makes anyway, and the mirror adds one to a number kept per pack, version, day
+  and reason. No address, client name or finer time is kept, and a repeated
+  request counts again. The sum comes back as `downloads` on a pack's summary and
+  on each of its builds, and is absent until there is something to count. A
+  request that gives no reason is counted apart and published nowhere, because it
+  may as well be somebody looking.
+
 ### Changed
 
 - A pack can no longer be marked as featured. The mark was set by hand, no

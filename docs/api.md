@@ -68,6 +68,34 @@ instance.
    comparison within a version base (`0.4.10` > `0.4.2`; lexicographic sort
    is wrong); across bases or historical labels, order by `date_published`.
 
+## Saying that a build is being downloaded
+
+A manifest is read to install a pack, and also to look inside one, to repair an
+instance and to compare two builds. The mirror cannot tell these apart, so a
+client that is about to download a build says so on the manifest read it makes
+anyway, latest or by version:
+
+```
+GET /v1/packs/{id}/manifest/{version}
+smrt-download-reason: install              # or: update
+```
+
+- `install` is a new instance, `update` moves one to another build. Leave the
+  header out of every other read, a repair included.
+- Send it once per install or update. The answer is the same with it and without
+  it, and there is no request to make for the sake of the count.
+- A client that keeps manifests for a while must ask again for this one, since a
+  read answered from its own cache never reaches the mirror. A `304` counts.
+
+What comes back is `downloads`, on each summary and on each entry of `builds[]`:
+installs and updates together. It counts requests and not people, so render it as
+a rough popularity and nothing finer. It is absent while nothing has been
+counted, which is not the same as nobody using the pack: launchers that send no
+reason are counted apart and are in no published number.
+
+The mirror keeps a number per pack, version, day and reason. It keeps no address
+and no client name with it.
+
 ## What the mirror knew about a build
 
 A manifest may carry `checks`: what the pre-publish check found when the build

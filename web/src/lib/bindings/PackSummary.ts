@@ -60,4 +60,10 @@ latest_built_at?: string,
  * Channel of `latest_pack_version`; same derivation and absence rules
  * as `latest_built_at`.
  */
-latest_channel?: VersionChannel, };
+latest_channel?: VersionChannel, 
+/**
+ * How many times a client said it was installing this pack or updating to
+ * a build of it. Requests, not people. Counted by the mirror and filled in
+ * at read time; absent, rather than zero, while there is nothing counted.
+ */
+downloads?: number, };

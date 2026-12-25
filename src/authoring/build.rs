@@ -670,9 +670,11 @@ pub fn make_pack_summary(
         tier: cfg.tier,
         visibility: cfg.visibility,
         fork_of: cfg.fork_of.clone(),
-        // read-time derivations (from the latest manifest), never persisted
+        // read-time derivations (from the latest manifest and the download
+        // counter), never persisted
         latest_built_at: None,
         latest_channel: None,
+        downloads: None,
     }
 }
 

@@ -1501,6 +1501,7 @@ fn build_info_from_head(head: ManifestHead) -> ManifestBuildInfo {
         minecraft_version: head.minecraft.version,
         loader: head.loader,
         size_bytes: weigh(&head.mods) + weigh(&head.assets),
+        downloads: None,
     }
 }
 

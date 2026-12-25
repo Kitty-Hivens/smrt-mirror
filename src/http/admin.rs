@@ -2270,9 +2270,7 @@ async fn list_all_pack_summaries(
     State(state): State<AppState>,
 ) -> Result<Json<Vec<PackSummary>>, ApiError> {
     let mut summaries = state.storage.list_pack_summaries().await?;
-    for summary in &mut summaries {
-        super::public::enrich_latest_build(&state, summary).await;
-    }
+    super::public::enrich(&state, &mut summaries).await;
     Ok(Json(summaries))
 }
 
@@ -2290,14 +2288,15 @@ async fn delete_pack(
 ) -> Result<StatusCode, ApiError> {
     super::auth::authorize(&state, &identity, &pack_id, PackLevel::Own).await?;
     state.storage.delete_pack(&pack_id).await?;
-    // The id can be minted again; its access list must not outlive the pack it
-    // was written for.
-    let acc = state.accounts.clone();
+    // The id can be minted again; its access list and its downloads must not
+    // outlive the pack they were written for.
+    let (acc, downloads) = (state.accounts.clone(), state.downloads.clone());
     let gone = pack_id.clone();
     let _ = tokio::task::spawn_blocking(move || {
         acc.forget_pack_access(&gone)?;
         acc.forget_pack_blocks(&gone)?;
-        acc.forget_pack_threads(&gone)
+        acc.forget_pack_threads(&gone)?;
+        downloads.forget_pack(&gone)
     })
     .await;
     state.events.pack(&pack_id, "deleted");

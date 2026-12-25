@@ -134,6 +134,12 @@ pub struct PackSummary {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub latest_channel: Option<VersionChannel>,
+    /// How many times a client said it was installing this pack or updating to
+    /// a build of it. Requests, not people. Counted by the mirror and filled in
+    /// at read time; absent, rather than zero, while there is nothing counted.
+    #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub downloads: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, TS, ToSchema)]
@@ -205,6 +211,10 @@ pub struct ManifestBuildInfo {
     /// manifest.
     #[ts(type = "number")]
     pub size_bytes: u64,
+    /// Downloads of this build alone; see `PackSummary::downloads`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub downloads: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, TS, ToSchema)]

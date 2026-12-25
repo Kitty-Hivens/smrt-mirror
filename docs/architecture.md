@@ -46,6 +46,7 @@ Shared by all three:
 /var/lib/smrt/
   registry.db                    # the mod-identity registry (SQLite, WAL)
   accounts.db                    # accounts, sessions, grants, threads, audit (SQLite)
+  downloads.db                   # download counts per pack, version, day and reason (SQLite)
   removed.txt                    # takedown list: sha1s that must never serve again
   jobs/<id>.json                 # job snapshots (status + log; newest 200 kept)
   servers/<id>.json              # curated server metadata (deprecated, read by nothing)
