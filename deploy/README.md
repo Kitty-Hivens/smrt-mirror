@@ -87,10 +87,10 @@ HOST=root@hivens.dev KEY=~/.ssh/other_key REMOTE_DIR=/usr/local/bin ./deploy/dep
 Two settings are put on the box by the deploy rather than living only in
 `/etc/smrt/env`, as systemd drop-ins under `/etc/systemd/system/smrt.service.d/`:
 
-| Drop-in | Source | What it sets |
-| --- | --- | --- |
-| `10-curseforge.conf` | repository secret `SMRT_CURSEFORGE_API_KEY` | The key the identity leg uses to ask CurseForge whose file a cached jar is. |
-| `20-language.conf` | repository variable `SMRT_DEFAULT_LANGUAGE` | The language this deployment's audience reads. It decides which translation fills a card or a release note whose untagged copy the curator left empty, and that copy is what every client reading no language map gets. |
+| Drop-in              | Source                                      | What it sets                                                                                                                                                                                                            |
+|----------------------|---------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `10-curseforge.conf` | repository secret `SMRT_CURSEFORGE_API_KEY` | The key the identity leg uses to ask CurseForge whose file a cached jar is.                                                                                                                                             |
+| `20-language.conf`   | repository variable `SMRT_DEFAULT_LANGUAGE` | The language this deployment's audience reads. It decides which translation fills a card or a release note whose untagged copy the curator left empty, and that copy is what every client reading no language map gets. |
 
 A value that lives only on the VPS is lost to a rebuild or a restore, and the
 failure is quiet: the identity leg stops answering, or a card comes back in a
