@@ -122,6 +122,10 @@ deploy; what matters is that it changed and that `status` is `ok`:
 ssh root@hivens.dev journalctl -u smrt -n 100 -f
 ```
 
+nginx keeps no log for this name, neither of requests nor of errors, since both
+carry the client's address. When the mirror does not answer and the service is
+healthy, `systemctl status nginx` and `nginx -t` are where to look.
+
 ## Rotating the admin token
 
 ```bash

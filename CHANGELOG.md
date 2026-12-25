@@ -8,6 +8,8 @@ version section when a release is tagged.
 
 ### Changed
 
+- The nginx config the mirror ships with writes no log. Both of nginx's logs
+  carry the address a request came from, and the mirror has no use for one.
 - A pack can no longer be marked as featured. The mark was set by hand, no
   launcher acted on it, nothing was sorted by it, and it was off on every pack.
   It leaves the pack's config, the editor and the catalog, and `/v1/featured`,
