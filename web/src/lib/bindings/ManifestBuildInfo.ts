@@ -52,4 +52,8 @@ minecraft_version: string, loader: LoaderSpec,
  * fetching depends on what they enable, and that answer only exists in the
  * manifest.
  */
-size_bytes: number, };
+size_bytes: number, 
+/**
+ * Downloads of this build alone; see `PackSummary::downloads`.
+ */
+downloads?: number, };

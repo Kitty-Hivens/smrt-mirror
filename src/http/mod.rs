@@ -1761,6 +1761,126 @@ mod tests {
         assert_eq!(resp.status(), StatusCode::OK, "a new pack is a change");
     }
 
+    // A download is a manifest read that says so and was answered with one.
+    // Everything else, the panel's own reads included, moves no number anybody
+    // is shown.
+    #[tokio::test]
+    async fn only_a_read_that_says_it_is_a_download_is_shown_as_one() {
+        use crate::domain::Visibility;
+        use axum::body::Body;
+        use axum::http::{Request, StatusCode, header};
+        use tower::ServiceExt;
+        let dir = tempfile::tempdir().unwrap();
+        let state = test_state(dir.path());
+        let owner = state
+            .accounts
+            .sign_in_github(1, "keeper", Some(crate::accounts::Role::Admin))
+            .unwrap();
+        let app = router(state.clone());
+
+        let publish = async || {
+            for version in ["0.1.0", "0.1.1"] {
+                let summary = crate::authoring::make_pack_summary(
+                    &sample_pack("Create", Visibility::Published),
+                    version,
+                    "http://localhost",
+                    "en",
+                );
+                state.storage.save_pack_summary(&summary).await.unwrap();
+                let manifest = serde_json::from_value(serde_json::json!({
+                    "schema_version": 2,
+                    "pack_id": "Create",
+                    "pack_version": version,
+                    "generated_at": "2026-12-25T00:00:00Z",
+                    "minecraft": {"version": "1.21.1"},
+                    "loader": {"name": "neoforge", "version": "21.1.248"},
+                    "java": {"major": 21},
+                    "mods": [],
+                }))
+                .unwrap();
+                state
+                    .storage
+                    .save_manifest("Create", &manifest, false)
+                    .await
+                    .unwrap();
+                state
+                    .storage
+                    .set_latest_manifest("Create", version)
+                    .await
+                    .unwrap();
+            }
+        };
+        publish().await;
+
+        let ask = async |method: &str, path: &str, extra: &[(&str, &str)]| {
+            let mut req = Request::builder()
+                .method(method)
+                .uri(format!("/v1/packs/Create/{path}"));
+            for (name, value) in extra {
+                req = req.header(*name, *value);
+            }
+            app.clone()
+                .oneshot(req.body(Body::empty()).unwrap())
+                .await
+                .unwrap()
+        };
+        let json = async |uri: &str| {
+            let (status, body) = read(&app, uri, None).await;
+            assert_eq!(status, StatusCode::OK, "{uri}");
+            serde_json::from_str::<serde_json::Value>(&body).unwrap()
+        };
+        let install = ("smrt-download-reason", "install");
+        let update = ("smrt-download-reason", "update");
+
+        // looked at, asked about without a body, refused, or not there
+        let seen = ask("GET", "manifest/0.1.0", &[]).await;
+        let tag = header_of(&seen, header::ETAG);
+        ask("GET", "manifest", &[]).await;
+        ask("HEAD", "manifest/0.1.0", &[install]).await;
+        ask("GET", "manifest/0.1.0?side=sideways", &[install]).await;
+        ask("GET", "manifest/9.9.9", &[install]).await;
+        let pack = json("/v1/packs/Create").await;
+        assert!(pack.get("downloads").is_none(), "absent, not zero: {pack}");
+
+        ask("GET", "manifest/0.1.0", &[install]).await;
+        ask("GET", "manifest", &[update]).await;
+        // a caller that already holds the build is still installing it
+        let held = ask(
+            "GET",
+            "manifest/0.1.0",
+            &[install, ("if-none-match", tag.as_str())],
+        )
+        .await;
+        assert_eq!(held.status(), StatusCode::NOT_MODIFIED);
+
+        assert_eq!(json("/v1/packs/Create").await["downloads"], 3);
+        assert_eq!(json("/v1/packs").await["packs"][0]["downloads"], 3);
+        let builds = json("/v1/packs/Create/manifest/versions").await;
+        let of = |version: &str| {
+            builds["builds"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|b| b["version_number"] == version)
+                .unwrap()["downloads"]
+                .clone()
+        };
+        assert_eq!((of("0.1.0"), of("0.1.1")), (2.into(), 1.into()));
+
+        // the id can be minted again, and starts from nothing
+        let gone = call(
+            &app,
+            "DELETE",
+            "/v1/authoring/packs/Create",
+            Some(&owner),
+            None,
+        )
+        .await;
+        assert_eq!(gone, StatusCode::NO_CONTENT);
+        publish().await;
+        assert!(json("/v1/packs/Create").await.get("downloads").is_none());
+    }
+
     /// Ask a one-route service wearing the real compression layer for a body of
     /// `content_type`, and report what it came back encoded as.
     async fn encoding_of(content_type: &'static str) -> Option<String> {

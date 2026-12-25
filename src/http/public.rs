@@ -5,6 +5,7 @@ use super::page::{PageQuery, next_link};
 use crate::accounts::{Notification, PackLevel, Thread, ThreadView};
 use crate::authoring::jar_icon;
 use crate::domain::*;
+use crate::downloads::Reason;
 use crate::registry::model::{FileDetail, ModDetail};
 use crate::registry::queries;
 use crate::state::AppState;
@@ -211,9 +212,7 @@ pub(crate) async fn list_packs(State(state): State<AppState>) -> Result<Response
         .into_iter()
         .filter(|p| p.tier == PackTier::Official && p.visibility == Visibility::Published)
         .collect();
-    for p in &mut packs {
-        enrich_latest_build(&state, p).await;
-    }
+    enrich(&state, &mut packs).await;
     Ok(stamped(
         PackListing {
             schema_version: SCHEMA_VERSION,
@@ -225,15 +224,29 @@ pub(crate) async fn list_packs(State(state): State<AppState>) -> Result<Response
     ))
 }
 
-/// Stamp `latest_built_at` / `latest_channel` onto a summary from the latest
-/// manifest's header. Read-time derivation, so the values can never drift from
-/// the manifest they describe; a pack without a readable build simply keeps
-/// both fields absent.
-pub(super) async fn enrich_latest_build(state: &AppState, summary: &mut PackSummary) {
-    if let Ok(Some(info)) = state.storage.latest_build_info(&summary.pack_id).await {
-        summary.latest_built_at = Some(info.date_published);
-        summary.latest_channel = Some(info.version_type);
+/// Stamp onto summaries what is known only at read time: `latest_built_at` and
+/// `latest_channel` from the latest manifest's header, and `downloads` from the
+/// counter. Derived on every read, so the values can never drift from what they
+/// describe; a pack without a readable build, or without a counted download,
+/// simply keeps those fields absent.
+pub(super) async fn enrich(state: &AppState, summaries: &mut [PackSummary]) {
+    let counted = known(state.downloads.ask(|d| d.by_pack()).await);
+    for summary in summaries {
+        summary.downloads = counted.get(&summary.pack_id).copied();
+        if let Ok(Some(info)) = state.storage.latest_build_info(&summary.pack_id).await {
+            summary.latest_built_at = Some(info.date_published);
+            summary.latest_channel = Some(info.version_type);
+        }
     }
+}
+
+/// The counts, or none of them: a counter that cannot be read costs the answer
+/// its numbers and not the answer.
+fn known(read: anyhow::Result<HashMap<String, u64>>) -> HashMap<String, u64> {
+    read.unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "download counts unreadable");
+        HashMap::new()
+    })
 }
 
 /// Published community packs for the site's Community view -- browseable here but
@@ -248,13 +261,14 @@ pub(super) async fn enrich_latest_build(state: &AppState, summary: &mut PackSumm
 pub(crate) async fn list_community(
     State(state): State<AppState>,
 ) -> Result<Json<Vec<CommunityPack>>, ApiError> {
-    let summaries: Vec<PackSummary> = state
+    let mut summaries: Vec<PackSummary> = state
         .storage
         .list_pack_summaries()
         .await?
         .into_iter()
         .filter(|p| p.tier == PackTier::Community && p.visibility == Visibility::Published)
         .collect();
+    enrich(&state, &mut summaries).await;
 
     let acc = state.accounts.clone();
     let users = tokio::task::spawn_blocking(move || acc.list_users())
@@ -262,7 +276,7 @@ pub(crate) async fn list_community(
         .map_err(|e| ApiError::Internal(anyhow::anyhow!("community users task: {e}")))??;
     let logins: HashMap<i64, String> = users.into_iter().map(|u| (u.github_uid, u.login)).collect();
 
-    let mut out: Vec<CommunityPack> = summaries
+    let out: Vec<CommunityPack> = summaries
         .into_iter()
         .map(|s| {
             let owner_login = logins
@@ -275,9 +289,6 @@ pub(crate) async fn list_community(
             }
         })
         .collect();
-    for p in &mut out {
-        enrich_latest_build(&state, &mut p.summary).await;
-    }
     Ok(Json(out))
 }
 
@@ -295,8 +306,37 @@ pub(crate) async fn get_pack_summary(
 ) -> Result<Json<PackSummary>, ApiError> {
     let mut summary = state.storage.load_pack_summary(&pack_id).await?;
     gate_summary(&state, &headers, &pack_id, &summary).await?;
-    enrich_latest_build(&state, &mut summary).await;
+    enrich(&state, std::slice::from_mut(&mut summary)).await;
     Ok(Json(summary))
+}
+
+/// What a caller puts on a manifest read to say it is about to download that
+/// build. No request is made for the sake of the count: this is the one the
+/// caller needs anyway.
+const DOWNLOAD_REASON: &str = "smrt-download-reason";
+
+/// Count one answered manifest read. The manifest is what the caller came for,
+/// so a counter that fails is logged and the answer goes out all the same.
+async fn count_download(
+    state: &AppState,
+    method: &Method,
+    headers: &HeaderMap,
+    pack_id: &str,
+    manifest: &PackManifest,
+) {
+    // a HEAD carries nothing anybody could install
+    if method != Method::GET {
+        return;
+    }
+    let reason = Reason::parse(headers.get(DOWNLOAD_REASON).and_then(|v| v.to_str().ok()));
+    let (pack, version) = (pack_id.to_string(), manifest.pack_version.clone());
+    if let Err(e) = state
+        .downloads
+        .ask(move |d| d.count(&pack, &version, reason))
+        .await
+    {
+        tracing::warn!(error = %e, "download not counted");
+    }
 }
 
 /// Which install a manifest is read for. Absent is the whole instance, which
@@ -333,7 +373,9 @@ impl SideParam {
     params(
         ("pack_id" = String, Path, description = "Pack identifier"),
         ("side" = Option<String>, Query,
-         description = "`client` for a client joining another server, `server` for a dedicated server; absent is the whole instance")
+         description = "`client` for a client joining another server, `server` for a dedicated server; absent is the whole instance"),
+        ("smrt-download-reason" = Option<String>, Header,
+         description = "`install` or `update` when the build is about to be downloaded; leave it out of any other read")
     ),
     responses(
         (status = 200, description = "The pack's latest manifest", body = PackManifest),
@@ -343,13 +385,15 @@ impl SideParam {
 )]
 pub(crate) async fn get_latest_manifest(
     State(state): State<AppState>,
+    method: Method,
     headers: HeaderMap,
     Path(pack_id): Path<String>,
     Query(side): Query<SideParam>,
 ) -> Result<Json<PackManifest>, ApiError> {
     gate_pack_read(&state, &headers, &pack_id).await?;
-    let manifest = state.storage.load_latest_manifest(&pack_id).await?;
-    Ok(Json(side.apply(manifest)?))
+    let manifest = side.apply(state.storage.load_latest_manifest(&pack_id).await?)?;
+    count_download(&state, &method, &headers, &pack_id, &manifest).await;
+    Ok(Json(manifest))
 }
 
 #[utoipa::path(
@@ -360,7 +404,9 @@ pub(crate) async fn get_latest_manifest(
         ("pack_id" = String, Path, description = "Pack identifier"),
         ("version" = String, Path, description = "Exact pack version label"),
         ("side" = Option<String>, Query,
-         description = "`client` for a client joining another server, `server` for a dedicated server; absent is the whole instance")
+         description = "`client` for a client joining another server, `server` for a dedicated server; absent is the whole instance"),
+        ("smrt-download-reason" = Option<String>, Header,
+         description = "`install` or `update` when the build is about to be downloaded; leave it out of any other read")
     ),
     responses(
         (status = 200, description = "The manifest of that build", body = PackManifest),
@@ -370,6 +416,7 @@ pub(crate) async fn get_latest_manifest(
 )]
 pub(crate) async fn get_manifest_version(
     State(state): State<AppState>,
+    method: Method,
     headers: HeaderMap,
     Path((pack_id, version)): Path<(String, String)>,
     Query(side): Query<SideParam>,
@@ -379,7 +426,9 @@ pub(crate) async fn get_manifest_version(
         .storage
         .load_manifest_version(&pack_id, &version)
         .await?;
-    Ok(Json(side.apply(manifest)?))
+    let manifest = side.apply(manifest)?;
+    count_download(&state, &method, &headers, &pack_id, &manifest).await;
+    Ok(Json(manifest))
 }
 
 #[utoipa::path(
@@ -400,7 +449,12 @@ pub(crate) async fn list_manifest_versions(
     Path(pack_id): Path<String>,
 ) -> Result<Json<ManifestVersionsListing>, ApiError> {
     gate_pack_read(&state, &headers, &pack_id).await?;
-    let builds = state.storage.list_manifest_builds(&pack_id).await?;
+    let mut builds = state.storage.list_manifest_builds(&pack_id).await?;
+    let pack = pack_id.clone();
+    let counted = known(state.downloads.ask(move |d| d.by_version(&pack)).await);
+    for build in &mut builds {
+        build.downloads = counted.get(&build.version_number).copied();
+    }
     let latest = state.storage.latest_manifest_version(&pack_id).await?;
     Ok(Json(ManifestVersionsListing {
         schema_version: SCHEMA_VERSION,

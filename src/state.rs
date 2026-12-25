@@ -3,6 +3,7 @@ use crate::authoring::curseforge::CurseForge;
 use crate::authoring::{HarvestScheduler, Modrinth};
 use crate::authoring::{PackDocs, PackStream};
 use crate::config::Config;
+use crate::downloads::Downloads;
 use crate::events::MirrorEvents;
 use crate::jobs::JobRegistry;
 use crate::registry::Registry;
@@ -27,6 +28,8 @@ pub struct AppState {
     pub harvest: Arc<HarvestScheduler>,
     /// Persistent accounts + sessions (GitHub identities, server-side sessions).
     pub accounts: Arc<Accounts>,
+    /// How often each build has been asked for, and nothing about who asked.
+    pub downloads: Arc<Downloads>,
     /// Who is in which pack, and what has happened to it. In-process like the
     /// job registry: presence that outlived the process would be a list of
     /// ghosts.
@@ -48,6 +51,7 @@ impl AppState {
         let storage = Arc::new(Storage::new(config.storage_dir.clone()));
         let registry = Arc::new(Registry::open(config.storage_dir.join("registry.db"))?);
         let accounts = Arc::new(Accounts::open(config.storage_dir.join("accounts.db"))?);
+        let downloads = Arc::new(Downloads::open(config.storage_dir.join("downloads.db"))?);
         let modrinth = Arc::new(Modrinth::new()?);
         let curseforge = match config.curseforge_api_key.clone() {
             Some(key) => match CurseForge::new(key) {
@@ -79,6 +83,7 @@ impl AppState {
             docs: Arc::new(PackDocs::default()),
             events,
             accounts,
+            downloads,
         })
     }
 }
