@@ -5,7 +5,7 @@
   import JobLog from './JobLog.svelte';
   import ModRow from './ModRow.svelte';
   import ModIcon from './ModIcon.svelte';
-  import { renderMarkdown } from '../lib/markdown';
+  import Markdown from './ui/Markdown.svelte';
   import { inLanguage } from '../lib/cardtext';
   import { diffIsEmpty, diffManifests } from '../lib/diff';
   import { unroll } from '../lib/motion.svelte';
@@ -233,8 +233,7 @@
     <!-- about -->
     {#if about}
       <div class="card about">
-        <!-- renderMarkdown emits a sanitised subset; the author's own markup is escaped, never passed through -->
-        {@html renderMarkdown(about)}
+        <Markdown source={about} />
       </div>
     {/if}
 
@@ -611,68 +610,12 @@
     border-radius: 12px;
   }
   .about {
+    --md-fg: var(--p-fg);
+    --md-link: var(--p-accent);
+    --md-seam: var(--p-outline);
+    --md-well: var(--p-bg);
     line-height: 1.6;
     color: var(--p-fg-dim);
-  }
-  .about :global(h1),
-  .about :global(h2),
-  .about :global(h3) {
-    color: var(--p-fg);
-    margin: 0.6em 0 0.3em;
-  }
-  .about :global(a) {
-    color: var(--p-accent);
-  }
-  .about :global(code) {
-    background: var(--p-bg);
-    padding: 1px 5px;
-    border-radius: 4px;
-    font-size: var(--fs-sm);
-  }
-  .about :global(pre) {
-    background: var(--p-bg);
-    padding: 10px 12px;
-    border-radius: 8px;
-    overflow: auto;
-  }
-  .about :global(img) {
-    max-width: 100%;
-    border-radius: 8px;
-  }
-  /* A description's table is a spec sheet: rows a reader scans down, so the
-     seams run horizontally and nothing boxes each cell in. It scrolls on its
-     own rather than widening the card. */
-  .about :global(table) {
-    width: 100%;
-    border-collapse: collapse;
-    margin: 0.7em 0;
-    font-size: var(--fs-sm);
-    display: block;
-    overflow-x: auto;
-  }
-  .about :global(th),
-  .about :global(td) {
-    padding: 6px 10px;
-    text-align: left;
-    border-bottom: 1px solid var(--p-outline);
-  }
-  .about :global(th) {
-    color: var(--p-fg);
-    font-weight: 600;
-  }
-  .about :global(tbody tr:last-child td) {
-    border-bottom: none;
-  }
-  .about :global(details) {
-    border: 1px solid var(--p-outline);
-    border-radius: 8px;
-    padding: 8px 12px;
-    margin: 0.7em 0;
-  }
-  .about :global(details summary) {
-    cursor: pointer;
-    color: var(--p-fg);
-    font-weight: 600;
   }
 
   .gallery {

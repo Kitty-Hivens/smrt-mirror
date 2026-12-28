@@ -12,6 +12,7 @@
 //
 // Plain node, no framework: the panel has no test runner, and this is one file
 // of pure functions. `node web/scripts/merge-check.mjs`, or `pnpm merge-check`.
+import './lib/dom.mjs';
 import * as Y from 'yjs';
 import { readConfig, textPatch, writeConfig } from '../src/lib/packdoc.ts';
 import { JAVA_MAJORS, suggestedJava } from '../src/lib/java.ts';
@@ -359,37 +360,88 @@ check('the offered list holds what old packs need', [8, 11, 16, 17, 21].every((v
 
 // ── the description renderer ────────────────────────────────────────────────
 //
-// It renders text somebody else wrote -- a community pack's description -- into
-// a page other people read, so what it must never do is emit markup or a link
-// its author did not write.
+// It renders text somebody else wrote, a community pack's description say, into
+// a page other people read. Two things can go wrong with it and both are quiet:
+// markup that runs or poses as the panel gets through, or markup the launcher
+// draws arrives here as tags a reader sees.
 {
   const md = (s) => renderMarkdown(s);
+  const dom = (s) => {
+    const el = document.createElement('div');
+    el.innerHTML = md(s);
+    return el;
+  };
 
-  check('raw html is text, not markup',
-    md('<img src=x onerror=alert(1)>').includes('&lt;img') &&
-    !md('<img src=x onerror=alert(1)>').includes('<img'));
-  check('a script url is not a link target',
-    md('[x](javascript:alert(1))').includes('href="#"'),
-    md('[x](javascript:alert(1))'));
+  // what must not get through
+  check('a handler does not survive on a picture that does',
+    dom('<img src="https://ok/i.png" onerror="alert(1)">').querySelector('img')?.getAttribute('onerror') === null &&
+    dom('<img src="https://ok/i.png" onerror="alert(1)">').querySelector('img')?.getAttribute('src') === 'https://ok/i.png',
+    md('<img src="https://ok/i.png" onerror="alert(1)">'));
+  check('nothing that runs, frames or takes input is drawn',
+    !dom('<script>alert(1)</script><iframe src="https://x/"></iframe><style>*{display:none}</style>' +
+      '<form action="https://x/"><input name="p"><button>go</button></form>' +
+      '<svg onload="alert(1)"></svg><object data="https://x/"></object><video src="https://x/"></video>')
+      .querySelector('script, iframe, style, form, input, button, svg, object, video'));
+  for (const link of ['[x](javascript:alert(1))', '<a href="java&#115;cript:alert(1)">x</a>',
+    '<a href=" data:text/html,x">x</a>', '<a href="vbscript:x">x</a>']) {
+    const a = dom(link).querySelector('a');
+    check(`a link that would run is not a link: ${link}`,
+      !a?.hasAttribute('href') && dom(link).textContent.includes('x'), md(link));
+  }
   check('quotes cannot escape an attribute',
-    !md('[x](https://a" onmouseover="alert(1))').includes('onmouseover="alert'),
+    ![...dom('[x](https://a" onmouseover="alert(1))').querySelectorAll('*')].some((e) => e.hasAttribute('onmouseover')),
     md('[x](https://a" onmouseover="alert(1))'));
+  check('a description cannot wear the panel or pose as part of it',
+    !/class="dlg|id=|data-|aria-/.test(md('<div class="dlg-scrim" id="app" data-x="1" aria-label="y">z</div>')),
+    md('<div class="dlg-scrim" id="app" data-x="1" aria-label="y">z</div>'));
+  const styled = md('<p style="position:fixed;inset:0;background:url(https://x/);text-align:center">z</p>');
+  check('a style keeps what it may say and nothing else',
+    styled.includes('text-align: center') && !/position|inset|background|url/.test(styled), styled);
   check('safeUrl refuses the schemes that execute',
     safeUrl('javascript:alert(1)') === '#' && safeUrl('data:text/html,x') === '#' &&
     safeUrl('https://ok/') === 'https://ok/');
+  check('a link opens beside the panel and is told nothing about it',
+    dom('<a href="https://ok/">x</a>').querySelector('a')?.getAttribute('rel') === 'noopener noreferrer' &&
+    dom('[x](https://ok/)').querySelector('a')?.getAttribute('target') === '_blank');
 
-  // The renderer parks each finished link, image and code span behind a
-  // placeholder while it escapes the prose around them, then puts them back.
-  // When that placeholder was printable, prose containing one was substituted
-  // for somebody else's span -- so a description reading `@@MD0@@` rendered a
-  // second copy of the first link in it.
-  const forged = md('@@MD0@@ and [y](https://ok/)');
-  check('a placeholder written in the prose stays prose',
-    forged.includes('@@MD0@@') && (forged.match(/<a /g) ?? []).length === 1,
-    forged);
-  check('and the spans it protects still come back',
-    md('`code` and [y](https://ok/) and ![i](https://ok/i.png)').includes('<code>code</code>'),
-    md('`code` and [y](https://ok/)'));
+  // what must be drawn, because the launcher draws it
+  const layout = dom(
+    '<center>\n<h3>Head</h3>\n<p><b>When</b></p>\n</center>\n\n' +
+    '<table>\n<tr><td width="50%"><img src="https://ok/a.jpg" width="100%" alt="A"><h3>One</h3><p>Words</p></td>' +
+    '<td>Two</td></tr>\n</table>\n\n## Then *Markdown*\n');
+  check('html beside markdown is drawn, not printed',
+    !!layout.querySelector('center > h3') && !!layout.querySelector('td[width="50%"] > img[width="100%"]') &&
+    !!layout.querySelector('h2 > em') && !layout.textContent.includes('<'),
+    layout.innerHTML);
+  const tags = ['b', 'strong', 'i', 'em', 'u', 'ins', 's', 'del', 'strike', 'code', 'kbd', 'samp',
+    'tt', 'sup', 'sub', 'small', 'big', 'mark', 'span', 'font'];
+  const lost = tags.filter((n) => !dom(`a <${n}>b</${n}> c`).querySelector(n));
+  check('every inline tag the launcher draws is drawn here', lost.length === 0, lost.join(', '));
+  check('a tag nobody draws leaves its words', dom('<blink>still here</blink>').textContent.includes('still here'));
+  const fold = dom('<details>\n<summary>More</summary>\n\n- **one**\n- two\n\n</details>');
+  check('a fold holds markdown',
+    fold.querySelectorAll('details li').length === 2 && fold.querySelector('summary')?.textContent === 'More',
+    fold.innerHTML);
+  const sheet = dom('| a | b |\n|---|--:|\n| x \\| y | 2 |');
+  check('a table keeps its cells and its alignment, in a box that scrolls',
+    sheet.querySelector('.tablewrap > table td')?.textContent === 'x | y' &&
+    sheet.querySelectorAll('td')[1]?.getAttribute('align') === 'right',
+    sheet.innerHTML);
+  check('a ticked box reads as one without a form control',
+    dom('- [x] done\n- [ ] not').textContent.replace(/\s+/g, ' ').trim() === '[x] done [ ] not',
+    md('- [x] done\n- [ ] not'));
+  check('code is shown as it was written',
+    dom('```\n<b>x</b>\n```').querySelector('pre')?.textContent.trim() === '<b>x</b>',
+    md('```\n<b>x</b>\n```'));
+
+  // a text nested past the parser's stack costs its formatting, not the page
+  let deep = '';
+  try {
+    deep = md('>'.repeat(20000) + ' bottom');
+  } catch (e) {
+    deep = `threw ${e}`;
+  }
+  check('a text nested past reason is still a text', deep.includes('bottom'), deep.slice(0, 80));
 }
 
 // ── the preview diff ────────────────────────────────────────────────────────

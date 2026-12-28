@@ -2,10 +2,10 @@
   import { Dialog } from 'bits-ui';
   import { api } from '../lib/api';
   import { t, i18n } from '../lib/i18n.svelte';
-  import { renderMarkdown } from '../lib/markdown';
   import { detailOf } from '../lib/toasts.svelte';
   import type { CandidateCheck, DeclaredMod, ModStatus, ModVersion } from '../lib/types';
   import ModIcon from './ModIcon.svelte';
+  import Markdown from './ui/Markdown.svelte';
 
   // Which build of one mod the pack should pin: the list on the left answers
   // "which one", the pane on the right "why", and the one action at the bottom
@@ -221,8 +221,7 @@
           </div>
           <div class="notes">
             {#if selected.changelog}
-              <!-- renderMarkdown escapes the author's markup -->
-              {@html renderMarkdown(selected.changelog)}
+              <Markdown source={selected.changelog} />
             {:else}
               <div class="quiet center">{t('vp.noNotes')}</div>
             {/if}
@@ -476,13 +475,6 @@
     padding: 14px 18px;
     font-size: var(--fs-sm);
     line-height: 1.6;
-  }
-  .notes :global(ul) {
-    padding-left: 18px;
-    margin: 0.4em 0;
-  }
-  .notes :global(:first-child) {
-    margin-top: 0;
   }
   .quiet {
     color: var(--fg-faint);
