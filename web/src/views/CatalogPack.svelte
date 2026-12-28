@@ -6,12 +6,12 @@
   import { i18n, t } from '../lib/i18n.svelte';
   import { mirror } from '../lib/mirror.svelte';
   import { terms } from '../lib/terms.svelte';
-  import { renderMarkdown } from '../lib/markdown';
   import { inLanguage } from '../lib/cardtext';
   import ModIcon from './ModIcon.svelte';
   import PackThreads from './PackThreads.svelte';
   import Skeleton from './ui/Skeleton.svelte';
   import Glyph from './ui/Glyph.svelte';
+  import Markdown from './ui/Markdown.svelte';
   import { stagger, unroll } from '../lib/motion.svelte';
   import type { ManifestBuildInfo, PackManifest, PackSummary, Thread } from '../lib/types';
 
@@ -485,8 +485,7 @@
       {#if hasText}
         <div class="lcol rise" style="--i:2">
           {#if about}
-            <!-- renderMarkdown sanitizes: the author's own markup is escaped, never passed through -->
-            <div class="panel desc">{@html renderMarkdown(about)}</div>
+            <div class="panel desc"><Markdown source={about} /></div>
           {/if}
 
           {#if summary.gallery_urls.length}
@@ -595,7 +594,6 @@
             <div class="cb news rise" style="--i:4">
               <div class="rowhead"><span class="badge"><Glyph name="notes" size={14} /></span>{t('catalog.whatsNew')}</div>
               {#if notes}
-                <!-- renderMarkdown sanitizes: the author's own markup is escaped -->
                 <div
                   class="notes"
                   class:open={notesOpen}
@@ -603,7 +601,7 @@
                   style={notesOpen ? `max-height:${notesFull}px` : undefined}
                   bind:this={notesEl}
                 >
-                  {@html renderMarkdown(notes)}
+                  <Markdown source={notes} />
                 </div>
                 {#if notesLong}
                   <button class="link more" onclick={() => (notesOpen = !notesOpen)}>
@@ -1291,15 +1289,6 @@
   .notes.long:not(.open) {
     mask-image: linear-gradient(to bottom, black 55%, transparent);
   }
-  .notes :global(:first-child) {
-    margin-top: 0;
-  }
-  .notes :global(:last-child) {
-    margin-bottom: 0;
-  }
-  .notes :global(ul) {
-    padding-left: 18px;
-  }
   .none {
     margin: 0;
     font-size: var(--fs-sm);
@@ -1463,63 +1452,10 @@
     line-height: 1.6;
     color: var(--fg-dim);
   }
-  .desc > :global(:first-child) {
-    margin-top: 0;
-  }
-  .desc > :global(:last-child) {
-    margin-bottom: 0;
-  }
-  .desc :global(h1),
-  .desc :global(h2),
-  .desc :global(h3) {
-    color: var(--fg);
-    margin: 1em 0 0.4em;
-  }
   /* one measure for every block of the description, so a folded section
      does not run wider than the paragraphs around it */
-  .desc > :global(*) {
+  .desc > :global(.md > *) {
     max-width: 75ch;
-  }
-  .desc :global(strong) {
-    color: var(--fg);
-  }
-  .desc :global(img) {
-    max-width: 100%;
-    border-radius: var(--radius-sm);
-  }
-  /* A description's table is a spec sheet: horizontal seams only, and it
-     scrolls on its own rather than pushing the column wider. */
-  .desc :global(table) {
-    width: 100%;
-    border-collapse: collapse;
-    margin: 0.7em 0;
-    font-size: var(--fs-sm);
-    display: block;
-    overflow-x: auto;
-  }
-  .desc :global(th),
-  .desc :global(td) {
-    padding: 6px 10px;
-    text-align: left;
-    border-bottom: 1px solid var(--seam);
-  }
-  .desc :global(th) {
-    color: var(--fg);
-    font-weight: 600;
-  }
-  .desc :global(tbody tr:last-child td) {
-    border-bottom: none;
-  }
-  .desc :global(details) {
-    border: 1px solid var(--seam);
-    border-radius: var(--radius-sm);
-    padding: 8px 12px;
-    margin: 0.7em 0;
-  }
-  .desc :global(details summary) {
-    cursor: pointer;
-    color: var(--fg);
-    font-weight: 600;
   }
 
   .gallery {

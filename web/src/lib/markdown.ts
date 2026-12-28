@@ -1,23 +1,46 @@
-// A small Markdown-subset renderer -> safe HTML, for the pack description
-// preview. It covers the common subset (headings, emphasis, code, lists,
-// quotes, links, images, rules, tables) plus one HTML construct, and escapes
-// everything else, so the preview cannot inject markup.
+// Markdown with HTML in it -> safe HTML, for everything on the panel that
+// somebody else wrote: a pack's description, its release notes, a publisher's
+// changelog.
 //
-// A description is written once and read in two places: here, and in the
-// launcher, which parses it with a real library on the GFM flavour and renders
-// the result into its own widget tree. That one can afford constructs this one
-// cannot, because nothing it produces reaches a DOM. Whatever it draws and this
-// does not, a reader sees as literal text on the site.
+// A description is written once and read in two places, here and in the
+// launcher, so both have to draw the same document. The launcher parses it as
+// GitHub-flavoured Markdown, HTML included, and draws a known set of tags. This
+// file does the same with the same set: `marked` parses, DOMPurify keeps what is
+// on the lists below, and nothing else reaches the page. Markup off the lists
+// leaves its text behind, as it does in the launcher. One thing is drawn there
+// and not here, an embedded video: a frame would bring somebody else's page
+// into this one.
 //
-// That is why tables and `<details>` are here. Without tables the pipes read as
-// prose and a table arrives as one run-on paragraph; without `<details>` the
-// tags themselves print. Both were being read that way on published packs.
-//
-// `<details>` is the only markup let through, by name, and the reason it can be
-// is that nothing of the author's is passed along with it: the tags are matched,
-// dropped, and re-emitted by this file, and everything inside goes back through
-// the same escaping as the rest. This is a whitelist of two tags, not a door for
-// HTML. Nothing else gets one without the same treatment.
+// The lists are short on purpose. `class` and `id` are not on them, because
+// they would let a description dress itself in the panel's own styles or pose as
+// one of its elements, and neither is anything that fetches besides `img`.
+
+import { Marked } from 'marked';
+import DOMPurify, { type Config, type DOMPurify as Purifier } from 'dompurify';
+
+const TAGS = [
+  'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'div', 'center', 'blockquote', 'pre', 'hr', 'br',
+  'ul', 'ol', 'li', 'details', 'summary',
+  'table', 'thead', 'tbody', 'tr', 'th', 'td',
+  'a', 'img', 'span', 'font',
+  'b', 'strong', 'i', 'em', 'u', 'ins', 's', 'del', 'strike',
+  'code', 'kbd', 'samp', 'tt', 'sup', 'sub', 'small', 'big', 'mark',
+];
+const ATTRS = [
+  'href', 'src', 'alt', 'title', 'align', 'width', 'height', 'colspan', 'rowspan', 'start',
+  'open', 'color', 'style',
+];
+/// What an inline style may still say. The rest of CSS could lift a block out
+/// of the page or fetch a background.
+const STYLES = ['text-align', 'width', 'color'];
+
+const CONFIG = {
+  ALLOWED_TAGS: TAGS,
+  ALLOWED_ATTR: ATTRS,
+  ALLOW_DATA_ATTR: false,
+  ALLOW_ARIA_ATTR: false,
+  RETURN_DOM_FRAGMENT: true,
+} satisfies Config;
 
 function escapeHtml(s: string): string {
   return s.replace(
@@ -34,263 +57,72 @@ export function safeUrl(url: string): string {
   return '#';
 }
 
-// The placeholder that stands in for an already-rendered span while the prose
-// around it is escaped. A NUL cannot be typed, cannot survive a JSON round trip
-// as anything else, and is stripped from the input below -- so unlike the
-// printable `@@MD0@@` this replaced, no authored text can forge one. Writing
-// that sequence used to make the restore pass substitute somebody else's link
-// or image in its place, duplicating a span the author never wrote.
-const MARK = '\u0000';
+const marked = new Marked({
+  gfm: true,
+  renderer: {
+    // a form control is not on the list, and a ticked box still has to read as one
+    checkbox: ({ checked }) => (checked ? '[x] ' : '[ ] '),
+  },
+});
 
-function renderInline(text: string): string {
-  const stash: string[] = [];
-  const keep = (html: string): string => {
-    stash.push(html);
-    return `${MARK}${stash.length - 1}${MARK}`;
-  };
-
-  let s = text.replaceAll(MARK, '');
-  // Protect literal spans before escaping the surrounding prose.
-  s = s.replace(/`([^`]+)`/g, (_m, code: string) => keep(`<code>${escapeHtml(code)}</code>`));
-  s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_m, alt: string, url: string) =>
-    keep(`<img alt="${escapeHtml(alt)}" src="${escapeHtml(safeUrl(url))}" />`),
-  );
-  s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label: string, url: string) =>
-    keep(
-      `<a href="${escapeHtml(safeUrl(url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`,
-    ),
-  );
-
-  s = escapeHtml(s);
-  s = s
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/__([^_]+)__/g, '<strong>$1</strong>');
-  s = s
-    .replace(/\*([^*]+)\*/g, '<em>$1</em>')
-    .replace(/(^|[^\w])_([^_]+)_(?=[^\w]|$)/g, '$1<em>$2</em>');
-
-  return s.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => stash[Number(i)] ?? '');
-}
-
-/**
- * Whether this line ends the paragraph above it, `next` being the line after.
- *
- * A table needs both lines to decide: a pipe alone is ordinary punctuation, and
- * only the rule underneath makes the line above a header. Answering on the first
- * line alone made every sentence containing a `|` a block nothing then consumed,
- * which is a parser that stops advancing rather than a paragraph that renders
- * oddly.
- */
-function isBlockStart(line: string, next: string | undefined): boolean {
-  return (
-    /^(#{1,6}\s|```|\s*>|\s*[-*+]\s|\s*\d+[.)]\s)/.test(line) ||
-    /^\s*([-*_])(\s*\1){2,}\s*$/.test(line) ||
-    /^\s*<details>/.test(line) ||
-    (isTableRow(line) && next !== undefined && isTableRule(next))
-  );
-}
-
-/** A pipe-delimited row: at least one `|` with something either side of it. */
-function isTableRow(line: string): boolean {
-  return /^\s*\|?[^|\n]*\|/.test(line) && line.includes('|');
-}
-
-/** The `|---|:--:|` rule that makes the line above it a header row. */
-function isTableRule(line: string): boolean {
-  return /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/.test(line) && line.includes('-');
-}
-
-/**
- * The cells of one row, with the optional leading and trailing pipe dropped.
- *
- * An escaped `\|` is a literal pipe inside a cell rather than a boundary, so it
- * is protected before the split and restored after: a mod named `A|B` in a table
- * would otherwise silently become two columns.
- */
-function tableCells(line: string): string[] {
-  const kept = line.replace(/\\\|/g, '\u0001');
-  return kept
-    .trim()
-    .replace(/^\|/, '')
-    .replace(/\|$/, '')
-    .split('|')
-    .map((c) => c.replaceAll('\u0001', '|').trim());
-}
-
-/** `left` / `center` / `right` per column, from the rule row; `null` when unset. */
-function tableAlign(rule: string): (string | null)[] {
-  return tableCells(rule).map((c) => {
-    const left = c.startsWith(':');
-    const right = c.endsWith(':');
-    if (left && right) return 'center';
-    if (right) return 'right';
-    if (left) return 'left';
-    return null;
-  });
-}
-
-/**
- * A GFM table, or `null` when what follows the first row is not a rule -- a
- * paragraph that merely contains a pipe is prose, and must stay prose.
- *
- * Ragged rows are kept rather than rejected: a row short of cells is padded and
- * a long one is cut to the header's width, so a typo costs a blank cell instead
- * of the whole block falling back to a run-on paragraph.
- */
-function renderTable(lines: string[], start: number): { html: string; next: number } | null {
-  if (!isTableRow(lines[start]) || start + 1 >= lines.length) return null;
-  if (!isTableRule(lines[start + 1])) return null;
-
-  const head = tableCells(lines[start]);
-  const align = tableAlign(lines[start + 1]);
-  let i = start + 2;
-  const body: string[][] = [];
-  while (i < lines.length && isTableRow(lines[i]) && !/^\s*$/.test(lines[i])) {
-    body.push(tableCells(lines[i]));
-    i++;
+function settle(el: Element) {
+  if (el.tagName === 'A') {
+    const to = safeUrl(el.getAttribute('href') ?? '#');
+    if (to === '#') {
+      el.removeAttribute('href');
+    } else {
+      el.setAttribute('href', to);
+      el.setAttribute('target', '_blank');
+      el.setAttribute('rel', 'noopener noreferrer');
+    }
   }
-
-  const cell = (tag: string, text: string, col: number): string => {
-    const a = align[col] ? ` style="text-align:${align[col]}"` : '';
-    return `<${tag}${a}>${renderInline(text)}</${tag}>`;
-  };
-  const headHtml = head.map((c, n) => cell('th', c, n)).join('');
-  const bodyHtml = body
-    .map((row) => {
-      const cells = head.map((_, n) => cell('td', row[n] ?? '', n)).join('');
-      return `<tr>${cells}</tr>`;
-    })
-    .join('');
-  const html =
-    `<table><thead><tr>${headHtml}</tr></thead>` +
-    (bodyHtml ? `<tbody>${bodyHtml}</tbody>` : '') +
-    `</table>`;
-  return { html, next: i };
+  if (el.tagName === 'IMG') {
+    const src = el.getAttribute('src') ?? '';
+    // a data: picture carries its own bytes and reaches nothing
+    const from = /^\s*data:image\//i.test(src) ? src : safeUrl(src);
+    if (from === '#') el.removeAttribute('src');
+    else el.setAttribute('src', from);
+    el.setAttribute('loading', 'lazy');
+  }
+  if (el.hasAttribute('style')) {
+    const { style } = el as HTMLElement;
+    const kept = STYLES.filter((p) => style.getPropertyValue(p))
+      .map((p) => `${p}: ${style.getPropertyValue(p)}`)
+      .join('; ');
+    if (kept) el.setAttribute('style', kept);
+    else el.removeAttribute('style');
+  }
 }
 
-/** Render a CommonMark subset to sanitised HTML. */
+let purifier: Purifier | null = null;
+/// An instance of its own, so the hook is not one every other user of the
+/// library inherits.
+function purify(html: string): DocumentFragment | null {
+  if (!purifier) {
+    purifier = DOMPurify(window);
+    purifier.addHook('afterSanitizeAttributes', settle);
+  }
+  return purifier.sanitize(html, CONFIG);
+}
+
+/** Render GitHub-flavoured Markdown, with the HTML it may carry, to safe HTML. */
 export function renderMarkdown(md: string): string {
-  const lines = md.replace(/\r\n?/g, '\n').split('\n');
-  const out: string[] = [];
-  let i = 0;
-
-  while (i < lines.length) {
-    const line = lines[i];
-
-    if (/^```/.test(line)) {
-      const body: string[] = [];
-      i++;
-      while (i < lines.length && !/^```\s*$/.test(lines[i])) {
-        body.push(lines[i]);
-        i++;
-      }
-      i++; // closing fence
-      out.push(`<pre><code>${escapeHtml(body.join('\n'))}</code></pre>`);
-      continue;
-    }
-
-    const heading = line.match(/^(#{1,6})\s+(.*)$/);
-    if (heading) {
-      const level = heading[1].length;
-      out.push(`<h${level}>${renderInline(heading[2].trim())}</h${level}>`);
-      i++;
-      continue;
-    }
-
-    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
-      out.push('<hr />');
-      i++;
-      continue;
-    }
-
-    if (/^\s*>/.test(line)) {
-      const body: string[] = [];
-      while (i < lines.length && /^\s*>/.test(lines[i])) {
-        body.push(lines[i].replace(/^\s*>\s?/, ''));
-        i++;
-      }
-      out.push(`<blockquote>${renderMarkdown(body.join('\n'))}</blockquote>`);
-      continue;
-    }
-
-    if (/^\s*[-*+]\s+/.test(line)) {
-      const items: string[] = [];
-      while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
-        items.push(lines[i].replace(/^\s*[-*+]\s+/, ''));
-        i++;
-      }
-      out.push(`<ul>${items.map((it) => `<li>${renderInline(it)}</li>`).join('')}</ul>`);
-      continue;
-    }
-
-    if (/^\s*\d+[.)]\s+/.test(line)) {
-      const items: string[] = [];
-      while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) {
-        items.push(lines[i].replace(/^\s*\d+[.)]\s+/, ''));
-        i++;
-      }
-      out.push(`<ol>${items.map((it) => `<li>${renderInline(it)}</li>`).join('')}</ol>`);
-      continue;
-    }
-
-    // <details>: matched by name, re-emitted by us, contents re-parsed. The
-    // author's own angle brackets never survive this -- see the file header.
-    const open = line.match(/^\s*<details>\s*$/);
-    const openWithSummary = line.match(/^\s*<details>\s*<summary>(.*?)<\/summary>\s*$/);
-    if (open || openWithSummary) {
-      let j = i + 1;
-      let summary = openWithSummary ? openWithSummary[1] : '';
-      if (!openWithSummary && j < lines.length) {
-        const only = lines[j].match(/^\s*<summary>(.*?)<\/summary>\s*$/);
-        if (only) {
-          summary = only[1];
-          j++;
-        }
-      }
-      const body: string[] = [];
-      let depth = 1;
-      while (j < lines.length) {
-        if (/^\s*<details>/.test(lines[j])) depth++;
-        if (/^\s*<\/details>\s*$/.test(lines[j])) {
-          depth--;
-          if (depth === 0) break;
-        }
-        body.push(lines[j]);
-        j++;
-      }
-      // An unclosed <details> is not a block: falling through leaves the tags
-      // visible, which is what an author needs to see to fix it.
-      if (depth === 0) {
-        const head = summary.trim() ? `<summary>${renderInline(summary)}</summary>` : '';
-        out.push(`<details>${head}${renderMarkdown(body.join('\n'))}</details>`);
-        i = j + 1;
-        continue;
-      }
-    }
-
-    const table = renderTable(lines, i);
-    if (table) {
-      out.push(table.html);
-      i = table.next;
-      continue;
-    }
-
-    if (/^\s*$/.test(line)) {
-      i++;
-      continue;
-    }
-
-    // The first line is taken before the test, not after it. Every other branch
-    // above consumes what it matched; this one is where anything unmatched ends
-    // up, so a line it declined would leave the loop standing still.
-    const para: string[] = [lines[i]];
-    i++;
-    while (i < lines.length && !/^\s*$/.test(lines[i]) && !isBlockStart(lines[i], lines[i + 1])) {
-      para.push(lines[i]);
-      i++;
-    }
-    out.push(`<p>${renderInline(para.join(' '))}</p>`);
+  let html: string;
+  try {
+    html = marked.parse(md, { async: false });
+  } catch {
+    // Nested deeply enough, a text overflows the parser's stack. Its source is a
+    // poor reading of it and still a reading, where a throw takes the page down.
+    return `<pre>${escapeHtml(md)}</pre>`;
   }
-
-  return out.join('\n');
+  const out = document.createElement('div');
+  out.append(purify(html) ?? '');
+  // a table wider than the column scrolls in a box of its own
+  for (const table of out.querySelectorAll('table')) {
+    const box = document.createElement('div');
+    box.className = 'tablewrap';
+    table.replaceWith(box);
+    box.append(table);
+  }
+  return out.innerHTML;
 }
