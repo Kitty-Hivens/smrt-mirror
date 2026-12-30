@@ -5,6 +5,7 @@ use crate::authoring::{PackDocs, PackStream};
 use crate::config::Config;
 use crate::downloads::Downloads;
 use crate::events::MirrorEvents;
+use crate::http::cutline::CutLines;
 use crate::jobs::JobRegistry;
 use crate::registry::Registry;
 use crate::storage::Storage;
@@ -41,6 +42,8 @@ pub struct AppState {
     /// What changed on the mirror, as it changes: the channel a panel view
     /// listens on instead of asking again on a timer.
     pub events: Arc<MirrorEvents>,
+    /// Which clients are on a line that goes silent a few kilobytes in.
+    pub cut_lines: Arc<CutLines>,
 }
 
 impl AppState {
@@ -84,6 +87,7 @@ impl AppState {
             events,
             accounts,
             downloads,
+            cut_lines: Arc::new(CutLines::default()),
         })
     }
 }

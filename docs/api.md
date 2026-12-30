@@ -190,6 +190,12 @@ by its Modrinth `project_id` when the source is Modrinth, else by the entry's
 asks for the rest instead of starting over. Send `Range: bytes=<got>-` and
 expect `206` with `Content-Range`; a range past the end answers `416`.
 
+A body that ends before its `Content-Length` is a download to continue, not one
+to throw away. On a line that goes silent a few kilobytes into every connection
+the mirror ends the answers itself, early and on purpose, see
+[Operations](operations.md#failure-modes-worth-knowing). Today it does so only
+for the launcher that is known to resume.
+
 Resuming safely: a cache jar is content-addressed, so its bytes cannot change
 under a resume. A static file can, and `If-Range` is **not** honoured: pair the
 range with `If-Match: <the ETag you started from>`, or with
