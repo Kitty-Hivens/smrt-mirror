@@ -575,7 +575,7 @@ pub(crate) async fn get_pack_static(
         header::CACHE_CONTROL,
         header::HeaderValue::from_static(caching),
     );
-    Ok(resp)
+    Ok(state.cut_lines.send(&method, &headers, &path, resp))
 }
 
 /// Draft packs are private -- readable only by their owner (or an admin), so a
@@ -974,7 +974,7 @@ pub(crate) async fn get_cache_jar(
             header::HeaderValue::from_static("public, max-age=2592000, immutable"),
         );
     }
-    Ok(resp)
+    Ok(state.cut_lines.send(&method, &headers, &path, resp))
 }
 
 // A cached mod's own embedded icon (mcmod.info logoFile / pack.png / fabric icon),
@@ -1221,7 +1221,7 @@ pub(crate) async fn get_user_avatar(
 /// is silently ignored, which is worse than not offering it. A caller resuming
 /// something that can change under them pairs the range with `If-Match` or
 /// `If-Unmodified-Since`, which are answered.
-async fn serve_file(
+pub(super) async fn serve_file(
     method: &Method,
     headers: &HeaderMap,
     path: &std::path::Path,

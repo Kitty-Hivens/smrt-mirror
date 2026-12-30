@@ -403,6 +403,18 @@ The panel's Mods section is the curation surface:
   (or poked and pending) waits for it to settle before classifying, capped at
   five minutes -- past the cap it proceeds against current state with a log
   line, so a busy harvester can never starve builds.
+- **A client's line goes silent**: some networks let a connection to a foreign
+  host carry about sixteen kilobytes and drop the rest without closing it. The
+  client waits out its timeout for every sixteen. When the launcher continues
+  one file twice running from less than 64 KB further on, each time after ten
+  seconds or more, the mirror takes its address for such a line and sends it
+  files in pieces of 8 KiB, a connection each (`src/http/cutline.rs`). Slow, and
+  it arrives. To see the pattern the mirror holds the address and the file of
+  each launcher download in memory. They are dropped at the first download ten
+  minutes later and written nowhere. The address is read from `X-Real-IP`, so a
+  proxy that does not set that header leaves this off, and one that ignores
+  `X-Accel-Buffering` breaks it. nginx also needs the small `ssl_buffer_size`
+  that `deploy/` sets: a TLS record cut short is worth nothing to the client.
 - **Restart mid-build**: the job dies with the process; its snapshot reads
   failed/interrupted after the restart, and the pack lock dies with it too.
   Re-trigger the build; manifests are only written complete.
